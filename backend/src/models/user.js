@@ -1,0 +1,46 @@
+import { v4 as uuidv4 } from 'uuid';
+import bcrypt from 'bcrypt';
+import { randomBytes } from 'crypto';
+import db from '../database.js';
+
+const SALT_ROUNDS = 10;
+
+export function createUser(email, password) {
+  const id = uuidv4();
+  const passwordHash = bcrypt.hashSync(password, SALT_ROUNDS);
+
+  const stmt = db.prepare(
+    'INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)'
+  );
+  stmt.run(id, email, passwordHash);
+
+  return { id, email };
+}
+
+export function findUserByEmail(email) {
+  return db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+}
+
+export function findUserByProvider(provider, providerSubject) {
+  return db
+    .prepare('SELECT * FROM users WHERE provider = ? AND provider_subject = ?')
+    .get(provider, providerSubject);
+}
+
+export function createOAuthUser({ email, provider, providerSubject }) {
+  const id = uuidv4();
+  // OAuth-only accounts never receive a usable local password. This random value
+  // satisfies the legacy non-null column while ensuring no password is stored.
+  const passwordHash = bcrypt.hashSync(randomBytes(32).toString('hex'), SALT_ROUNDS);
+
+  db.prepare(
+    `INSERT INTO users (id, email, password_hash, provider, provider_subject)
+     VALUES (?, ?, ?, ?, ?)`
+  ).run(id, email, passwordHash, provider, providerSubject);
+
+  return { id, email };
+}
+
+export function verifyPassword(password, hash) {
+  return bcrypt.compareSync(password, hash);
+}

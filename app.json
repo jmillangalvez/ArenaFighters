@@ -2,12 +2,14 @@
   "expo": {
     "name": "ArenaFighters",
     "slug": "ArenaFighters",
+    "scheme": "arenafighters",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "usesAppleSignIn": true
     },
     "android": {
       "adaptiveIcon": {
