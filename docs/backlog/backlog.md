@@ -1,5 +1,9 @@
 # Backlog
 
+Each story has acceptance criteria defined before coding.
+
+---
+
 ## Epic 1: Authentication & Onboarding
 1. Create account (email / google / apple)
 2. Login
