@@ -11,16 +11,15 @@ export class ApiError extends Error {
   }
 }
 
-async function post(path, body) {
+async function request(path, options = {}) {
   if (!API_URL) {
-    throw new ApiError('Set EXPO_PUBLIC_API_URL to your backend URL before creating an account.');
+    throw new ApiError('Set EXPO_PUBLIC_API_URL to your backend URL before continuing.');
   }
 
   try {
     const response = await fetch(`${API_URL}/api/auth${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      ...options,
+      headers: { 'Content-Type': 'application/json', ...options.headers },
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new ApiError(data.error || 'Request failed. Please try again.', response.status);
@@ -29,6 +28,10 @@ async function post(path, body) {
     if (error instanceof ApiError) throw error;
     throw new ApiError('Network error. Check your connection and try again.');
   }
+}
+
+function post(path, body) {
+  return request(path, { method: 'POST', body: JSON.stringify(body) });
 }
 
 async function persistSession(session) {
@@ -40,5 +43,22 @@ export const authApi = {
   signupWithEmail: (email, password) => post('/signup', { email, password }).then(persistSession),
   signupWithGoogle: (identityToken) => post('/signup/google', { identityToken }).then(persistSession),
   signupWithApple: (identityToken, email) => post('/signup/apple', { identityToken, email }).then(persistSession),
+  loginWithEmail: (email, password) => post('/login', { email, password }).then(persistSession),
+  loginWithGoogle: (identityToken) => post('/login/google', { identityToken }).then(persistSession),
+  loginWithApple: (identityToken, email) => post('/login/apple', { identityToken, email }).then(persistSession),
   getToken: () => SecureStore.getItemAsync(TOKEN_KEY),
+  clearSession: () => SecureStore.deleteItemAsync(TOKEN_KEY),
+  restoreSession: async () => {
+    const token = await SecureStore.getItemAsync(TOKEN_KEY);
+    if (!token) return null;
+    try {
+      return await request('/me', { headers: { Authorization: `Bearer ${token}` } });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        await SecureStore.deleteItemAsync(TOKEN_KEY);
+        return null;
+      }
+      throw error;
+    }
+  },
 };

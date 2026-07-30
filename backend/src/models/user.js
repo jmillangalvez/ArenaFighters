@@ -21,6 +21,14 @@ export function findUserByEmail(email) {
   return db.prepare('SELECT * FROM users WHERE email = ?').get(email);
 }
 
+export function findUserById(id) {
+  return db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+}
+
+export function userHasCharacter(userId) {
+  return Boolean(db.prepare('SELECT 1 FROM characters WHERE user_id = ?').get(userId));
+}
+
 export function findUserByProvider(provider, providerSubject) {
   return db
     .prepare('SELECT * FROM users WHERE provider = ? AND provider_subject = ?')

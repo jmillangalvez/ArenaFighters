@@ -26,11 +26,42 @@ const googleConfiguration = {
   androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID,
 };
 
-function validateEmailSignup(email, password) {
+function validateCredentials(email, password, isSignup) {
   if (!email.trim() || !password) return 'Enter your email and password.';
   if (!emailPattern.test(email.trim())) return 'Enter a valid email address.';
-  if (password.length < 6) return 'Your password must be at least 6 characters.';
+  if (isSignup && password.length < 6) return 'Your password must be at least 6 characters.';
   return null;
+}
+
+function GoogleAuthButton({ isSignup, isSubmitting, onComplete, onError }) {
+  const [request, , promptAsync] = Google.useIdTokenAuthRequest(googleConfiguration);
+
+  async function handlePress() {
+    if (!request) {
+      onError('Google sign-in is still preparing. Please try again in a moment.');
+      return;
+    }
+    let result;
+    try {
+      result = await promptAsync();
+    } catch {
+      onError('Google sign-in could not be completed. Please try again.');
+      return;
+    }
+    if (result.type !== 'success') return;
+    const identityToken = result.authentication?.idToken || result.params?.id_token;
+    if (!identityToken) {
+      onError('Google did not return an identity token. Please try again.');
+      return;
+    }
+    onComplete(() => isSignup ? authApi.signupWithGoogle(identityToken) : authApi.loginWithGoogle(identityToken));
+  }
+
+  return (
+    <Pressable accessibilityRole="button" disabled={isSubmitting} onPress={handlePress} style={styles.socialButton}>
+      <Text style={styles.socialButtonText}>Continue with Google</Text>
+    </Pressable>
+  );
 }
 
 function CharacterCreationScreen({ email }) {
@@ -39,9 +70,7 @@ function CharacterCreationScreen({ email }) {
       <View style={styles.successContent}>
         <Text style={styles.eyebrow}>ACCOUNT READY</Text>
         <Text style={styles.successTitle}>Choose your fighter</Text>
-        <Text style={styles.successText} selectable>
-          {email} is signed in. Your next step is to name and customise your arena fighter.
-        </Text>
+        <Text selectable style={styles.successText}>{email} is signed in. Your next step is to name and customise your arena fighter.</Text>
         <View style={styles.comingSoon}>
           <Text style={styles.comingSoonText}>Character creation is next</Text>
         </View>
@@ -50,38 +79,25 @@ function CharacterCreationScreen({ email }) {
   );
 }
 
-function GoogleSignupButton({ completeSignup, isSubmitting, showError }) {
-  const [googleRequest, , promptGoogle] = Google.useIdTokenAuthRequest(googleConfiguration);
-
-  function handleGoogleSignup() {
-    if (!googleRequest) {
-      showError('Google sign-in is still preparing. Please try again in a moment.');
-      return;
-    }
-    completeSignup(async () => {
-      const result = await promptGoogle();
-      if (result.type !== 'success') throw new Error('Google sign-in was cancelled.');
-      const identityToken = result.authentication?.idToken || result.params?.id_token;
-      if (!identityToken) throw new Error('Google did not return an identity token. Please try again.');
-      return authApi.signupWithGoogle(identityToken);
-    });
-  }
-
+function ArenaHomeScreen({ email }) {
   return (
-    <Pressable accessibilityRole="button" disabled={isSubmitting} onPress={handleGoogleSignup} style={styles.socialButton}>
-      <Text style={styles.socialButtonText}>Continue with Google</Text>
-    </Pressable>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <View style={styles.successContent}>
+        <Text style={styles.eyebrow}>WELCOME BACK</Text>
+        <Text style={styles.successTitle}>Ready for the arena</Text>
+        <Text selectable style={styles.successText}>{email} is signed in and ready to fight.</Text>
+      </View>
+    </SafeAreaView>
   );
 }
 
-function CreateAccountScreen() {
+function AuthenticationScreen({ initialError, onAuthenticated }) {
+  const [isSignup, setIsSignup] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(initialError || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [session, setSession] = useState(null);
   const [appleAvailable, setAppleAvailable] = useState(false);
-
   const googleClientId = Platform.select({
     ios: googleConfiguration.iosClientId,
     android: googleConfiguration.androidClientId,
@@ -92,121 +108,121 @@ function CreateAccountScreen() {
     AppleAuthentication.isAvailableAsync().then(setAppleAvailable).catch(() => setAppleAvailable(false));
   }, []);
 
-  async function completeSignup(action) {
+  async function completeAuthentication(action) {
     setError('');
     setIsSubmitting(true);
     try {
-      setSession(await action());
-    } catch (submissionError) {
-      setError(submissionError.message || 'We could not create your account. Please try again.');
+      onAuthenticated(await action());
+    } catch (authenticationError) {
+      setError(authenticationError.message || 'We could not sign you in. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
   }
 
-  function handleEmailSignup() {
-    const validationError = validateEmailSignup(email, password);
+  function handleEmailSubmit() {
+    const validationError = validateCredentials(email, password, isSignup);
     if (validationError) {
       setError(validationError);
       return;
     }
-    completeSignup(() => authApi.signupWithEmail(email.trim().toLowerCase(), password));
+    const normalizedEmail = email.trim().toLowerCase();
+    completeAuthentication(() => isSignup
+      ? authApi.signupWithEmail(normalizedEmail, password)
+      : authApi.loginWithEmail(normalizedEmail, password));
   }
 
-  function handleAppleSignup() {
-    completeSignup(async () => {
-      const credential = await AppleAuthentication.signInAsync({
+  async function handleAppleSubmit() {
+    let credential;
+    try {
+      credential = await AppleAuthentication.signInAsync({
         requestedScopes: [
           AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
           AppleAuthentication.AppleAuthenticationScope.EMAIL,
         ],
       });
-      if (!credential.identityToken) throw new Error('Apple did not return an identity token. Please try again.');
-      return authApi.signupWithApple(credential.identityToken, credential.email);
-    });
+    } catch (appleError) {
+      if (appleError.code !== 'ERR_REQUEST_CANCELED') setError('Apple sign-in could not be completed. Please try again.');
+      return;
+    }
+    if (!credential.identityToken) {
+      setError('Apple did not return an identity token. Please try again.');
+      return;
+    }
+    completeAuthentication(() => isSignup
+      ? authApi.signupWithApple(credential.identityToken, credential.email)
+      : authApi.loginWithApple(credential.identityToken, credential.email));
   }
 
-  if (session) return <CharacterCreationScreen email={session.user.email} />;
+  function switchMode() {
+    setIsSignup((current) => !current);
+    setError('');
+    setPassword('');
+  }
+
+  const title = isSignup ? 'Create your account' : 'Welcome back';
+  const actionLabel = isSignup ? 'Create account' : 'Sign in';
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.select({ ios: 'padding' })}>
+      <KeyboardAvoidingView behavior={Platform.select({ ios: 'padding' })} style={styles.flex}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.hero}>
-            <Text style={styles.title}>Enter the arena</Text>
+            <Text style={styles.title}>{title}</Text>
           </View>
-
           <View style={styles.form}>
             <View style={styles.field}>
               <Text style={styles.label}>Email</Text>
-              <TextInput
-                autoCapitalize="none"
-                autoComplete="email"
-                keyboardType="email-address"
-                onChangeText={setEmail}
-                placeholder="fighter@example.com"
-                placeholderTextColor="#94A3B8"
-                style={styles.input}
-                textContentType="emailAddress"
-                value={email}
-              />
+              <TextInput autoCapitalize="none" autoComplete="email" keyboardType="email-address" onChangeText={setEmail} placeholder="fighter@example.com" placeholderTextColor="#94A3B8" style={styles.input} textContentType="emailAddress" value={email} />
             </View>
             <View style={styles.field}>
               <Text style={styles.label}>Password</Text>
-              <TextInput
-                autoComplete="new-password"
-                onChangeText={setPassword}
-                placeholder="At least 6 characters"
-                placeholderTextColor="#94A3B8"
-                secureTextEntry
-                style={styles.input}
-                textContentType="newPassword"
-                value={password}
-              />
+              <TextInput autoComplete={isSignup ? 'new-password' : 'current-password'} onChangeText={setPassword} placeholder={isSignup ? 'At least 6 characters' : 'Your password'} placeholderTextColor="#94A3B8" secureTextEntry style={styles.input} textContentType={isSignup ? 'newPassword' : 'password'} value={password} />
             </View>
-
             {error ? <Text selectable style={styles.error}>{error}</Text> : null}
-
-            <Pressable
-              accessibilityRole="button"
-              disabled={isSubmitting}
-              onPress={handleEmailSignup}
-              style={({ pressed }) => [styles.primaryButton, (pressed || isSubmitting) && styles.buttonPressed]}
-            >
-              {isSubmitting ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>Create account</Text>}
+            <Pressable accessibilityRole="button" disabled={isSubmitting} onPress={handleEmailSubmit} style={({ pressed }) => [styles.primaryButton, (pressed || isSubmitting) && styles.buttonPressed]}>
+              {isSubmitting ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>{actionLabel}</Text>}
             </Pressable>
-
             <View style={styles.divider}><View style={styles.dividerLine} /><Text style={styles.dividerText}>OR</Text><View style={styles.dividerLine} /></View>
-
             {googleClientId ? (
-              <GoogleSignupButton completeSignup={completeSignup} isSubmitting={isSubmitting} showError={setError} />
+              <GoogleAuthButton isSignup={isSignup} isSubmitting={isSubmitting} onComplete={completeAuthentication} onError={setError} />
             ) : (
-              <View style={[styles.socialButton, styles.disabledButton]}>
-                <Text style={styles.disabledButtonText}>Google sign-in setup pending</Text>
-              </View>
+              <View style={[styles.socialButton, styles.disabledButton]}><Text style={styles.disabledButtonText}>Google sign-in setup pending</Text></View>
             )}
-            {appleAvailable ? (
-              <AppleAuthentication.AppleAuthenticationButton
-                buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
-                buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
-                cornerRadius={12}
-                onPress={handleAppleSignup}
-                style={styles.appleButton}
-              />
-            ) : null}
+            {appleAvailable ? <AppleAuthentication.AppleAuthenticationButton buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK} buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE} cornerRadius={12} onPress={handleAppleSubmit} style={styles.appleButton} /> : null}
           </View>
-
-          <Text style={styles.footer} selectable>Already have an account? Login is coming next.</Text>
+          <Pressable accessibilityRole="button" onPress={switchMode} style={styles.modeSwitch}>
+            <Text selectable style={styles.footer}>{isSignup ? 'Already have an account? Sign in' : 'New to Arena Fighters? Create an account'}</Text>
+          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
+function AppContent() {
+  const [isRestoring, setIsRestoring] = useState(true);
+  const [session, setSession] = useState(null);
+  const [restoreError, setRestoreError] = useState('');
+
+  useEffect(() => {
+    authApi.restoreSession()
+      .then(setSession)
+      .catch(() => setRestoreError('We could not restore your previous session. Please sign in again.'))
+      .finally(() => setIsRestoring(false));
+  }, []);
+
+  if (isRestoring) {
+    return <SafeAreaView style={styles.loadingScreen}><ActivityIndicator color="#2563EB" size="large" /></SafeAreaView>;
+  }
+  if (!session) return <AuthenticationScreen initialError={restoreError} onAuthenticated={setSession} />;
+  return session.needsCharacterCreation ? <CharacterCreationScreen email={session.user.email} /> : <ArenaHomeScreen email={session.user.email} />;
+}
+
 export default function App() {
   return (
     <SafeAreaProvider>
-      <CreateAccountScreen />
+      <AppContent />
       <StatusBar style="dark" />
     </SafeAreaProvider>
   );
@@ -214,6 +230,7 @@ export default function App() {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#F8FAFC' },
+  loadingScreen: { alignItems: 'center', backgroundColor: '#F8FAFC', flex: 1, justifyContent: 'center' },
   flex: { flex: 1 },
   content: { flexGrow: 1, justifyContent: 'center', padding: 24, gap: 28 },
   hero: { alignItems: 'center' },
@@ -235,7 +252,8 @@ const styles = StyleSheet.create({
   disabledButton: { backgroundColor: '#F1F5F9', borderColor: '#E2E8F0' },
   disabledButtonText: { color: '#94A3B8', fontSize: 16, fontWeight: '700' },
   appleButton: { height: 50, width: '100%' },
-  footer: { color: '#64748B', fontSize: 14, textAlign: 'center' },
+  modeSwitch: { alignItems: 'center', padding: 4 },
+  footer: { color: '#2563EB', fontSize: 14, fontWeight: '700', textAlign: 'center' },
   successContent: { flex: 1, justifyContent: 'center', padding: 32, gap: 12 },
   successTitle: { color: '#0F172A', fontSize: 34, fontWeight: '800', letterSpacing: -1 },
   successText: { color: '#475569', fontSize: 16, lineHeight: 24 },

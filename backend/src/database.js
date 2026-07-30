@@ -28,6 +28,15 @@ db.exec(`
   )
 `);
 
+db.exec(`
+  CREATE TABLE IF NOT EXISTS characters (
+    id TEXT PRIMARY KEY,
+    user_id TEXT UNIQUE NOT NULL,
+    created_at TEXT DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  )
+`);
+
 const columns = db.prepare('PRAGMA table_info(users)').all().map(({ name }) => name);
 if (!columns.includes('provider')) {
   db.exec('ALTER TABLE users ADD COLUMN provider TEXT');

@@ -5,10 +5,12 @@ import {
   createOAuthUser,
   createUser,
   findUserByEmail,
+  findUserById,
   findUserByProvider,
+  userHasCharacter,
   verifyPassword,
 } from '../models/user.js';
-import { generateToken } from '../middleware/auth.js';
+import { authMiddleware, generateToken } from '../middleware/auth.js';
 
 const router = Router();
 const googleClient = new OAuth2Client();
@@ -18,8 +20,12 @@ function publicUser(user) {
   return { id: user.id, email: user.email };
 }
 
-function completeSignup(res, user) {
-  return res.status(201).json({ user: publicUser(user), token: generateToken(user.id) });
+function completeAuthentication(res, user, status = 200) {
+  return res.status(status).json({
+    user: publicUser(user),
+    token: generateToken(user.id),
+    needsCharacterCreation: !userHasCharacter(user.id),
+  });
 }
 
 router.post('/signup', (req, res) => {
@@ -45,8 +51,7 @@ router.post('/signup', (req, res) => {
 
   try {
     const user = createUser(email, password);
-    const token = generateToken(user.id);
-    completeSignup(res, user);
+    completeAuthentication(res, user, 201);
   } catch (err) {
     console.error('Signup error:', err);
     res.status(500).json({ error: 'Internal server error' });
@@ -97,7 +102,7 @@ router.post('/signup/google', async (req, res) => {
   }
   try {
     const identity = await verifyGoogleIdentityToken(req.body.identityToken);
-    return completeSignup(res, upsertOAuthUser({ provider: 'google', ...identity }));
+    return completeAuthentication(res, upsertOAuthUser({ provider: 'google', ...identity }), 201);
   } catch (error) {
     console.error('Google signup error:', error.message);
     return res.status(401).json({ error: 'Unable to verify your Google account' });
@@ -111,7 +116,7 @@ router.post('/signup/apple', async (req, res) => {
   try {
     const identity = await verifyAppleIdentityToken(req.body.identityToken);
     const email = identity.email || req.body.email?.trim().toLowerCase();
-    return completeSignup(res, upsertOAuthUser({ provider: 'apple', subject: identity.subject, email }));
+    return completeAuthentication(res, upsertOAuthUser({ provider: 'apple', subject: identity.subject, email }), 201);
   } catch (error) {
     console.error('Apple signup error:', error.message);
     return res.status(401).json({ error: 'Unable to verify your Apple account' });
@@ -136,7 +141,48 @@ router.post('/login', (req, res) => {
   }
 
   const token = generateToken(user.id);
-  res.json({ user: publicUser(user), token });
+  res.json({ user: publicUser(user), token, needsCharacterCreation: !userHasCharacter(user.id) });
+});
+
+function findOAuthLoginUser(provider, identity) {
+  return findUserByProvider(provider, identity.subject)
+    || (identity.email ? findUserByEmail(identity.email) : null);
+}
+
+router.post('/login/google', async (req, res) => {
+  if (!req.body.identityToken) {
+    return res.status(401).json({ error: 'Unable to sign in with Google' });
+  }
+  try {
+    const identity = await verifyGoogleIdentityToken(req.body.identityToken);
+    const user = findOAuthLoginUser('google', identity);
+    if (!user) return res.status(401).json({ error: 'Unable to sign in with Google' });
+    return completeAuthentication(res, user);
+  } catch (error) {
+    console.error('Google login error:', error.message);
+    return res.status(401).json({ error: 'Unable to sign in with Google' });
+  }
+});
+
+router.post('/login/apple', async (req, res) => {
+  if (!req.body.identityToken) {
+    return res.status(401).json({ error: 'Unable to sign in with Apple' });
+  }
+  try {
+    const identity = await verifyAppleIdentityToken(req.body.identityToken);
+    const user = findOAuthLoginUser('apple', identity);
+    if (!user) return res.status(401).json({ error: 'Unable to sign in with Apple' });
+    return completeAuthentication(res, user);
+  } catch (error) {
+    console.error('Apple login error:', error.message);
+    return res.status(401).json({ error: 'Unable to sign in with Apple' });
+  }
+});
+
+router.get('/me', authMiddleware, (req, res) => {
+  const user = findUserById(req.userId);
+  if (!user) return res.status(401).json({ error: 'Invalid or expired token' });
+  return res.json({ user: publicUser(user), needsCharacterCreation: !userHasCharacter(user.id) });
 });
 
 export default router;
