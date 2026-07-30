@@ -29,6 +29,20 @@ export function userHasCharacter(userId) {
   return Boolean(db.prepare('SELECT 1 FROM characters WHERE user_id = ?').get(userId));
 }
 
+export function findCharacterByUserId(userId) {
+  return db.prepare(
+    'SELECT id, user_id, name, appearance, level, experience, gold, created_at FROM characters WHERE user_id = ?'
+  ).get(userId);
+}
+
+export function createCharacter({ userId, name, appearance }) {
+  const id = uuidv4();
+  db.prepare(
+    'INSERT INTO characters (id, user_id, name, appearance) VALUES (?, ?, ?, ?)'
+  ).run(id, userId, name, appearance);
+  return findCharacterByUserId(userId);
+}
+
 export function findUserByProvider(provider, providerSubject) {
   return db
     .prepare('SELECT * FROM users WHERE provider = ? AND provider_subject = ?')

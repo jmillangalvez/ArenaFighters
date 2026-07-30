@@ -7,6 +7,7 @@ import {
   findUserByEmail,
   findUserById,
   findUserByProvider,
+  findCharacterByUserId,
   userHasCharacter,
   verifyPassword,
 } from '../models/user.js';
@@ -182,7 +183,8 @@ router.post('/login/apple', async (req, res) => {
 router.get('/me', authMiddleware, (req, res) => {
   const user = findUserById(req.userId);
   if (!user) return res.status(401).json({ error: 'Invalid or expired token' });
-  return res.json({ user: publicUser(user), needsCharacterCreation: !userHasCharacter(user.id) });
+  const character = findCharacterByUserId(user.id);
+  return res.json({ user: publicUser(user), character, needsCharacterCreation: !character });
 });
 
 export default router;

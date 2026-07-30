@@ -17,7 +17,8 @@ async function request(path, options = {}) {
   }
 
   try {
-    const response = await fetch(`${API_URL}/api/auth${path}`, {
+    const apiPath = path.startsWith('/api/') ? path : `/api/auth${path}`;
+    const response = await fetch(`${API_URL}${apiPath}`, {
       ...options,
       headers: { 'Content-Type': 'application/json', ...options.headers },
     });
@@ -30,8 +31,8 @@ async function request(path, options = {}) {
   }
 }
 
-function post(path, body) {
-  return request(path, { method: 'POST', body: JSON.stringify(body) });
+function post(path, body, headers) {
+  return request(path, { method: 'POST', headers, body: JSON.stringify(body) });
 }
 
 async function persistSession(session) {
@@ -48,6 +49,11 @@ export const authApi = {
   loginWithApple: (identityToken, email) => post('/login/apple', { identityToken, email }).then(persistSession),
   getToken: () => SecureStore.getItemAsync(TOKEN_KEY),
   clearSession: () => SecureStore.deleteItemAsync(TOKEN_KEY),
+  createCharacter: async (name, appearance) => {
+    const token = await SecureStore.getItemAsync(TOKEN_KEY);
+    if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
+    return post('/api/characters', { name, appearance }, { Authorization: `Bearer ${token}` });
+  },
   restoreSession: async () => {
     const token = await SecureStore.getItemAsync(TOKEN_KEY);
     if (!token) return null;

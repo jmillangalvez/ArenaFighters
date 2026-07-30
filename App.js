@@ -25,6 +25,12 @@ const googleConfiguration = {
   iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
   androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID,
 };
+const starterAppearances = [
+  { id: 'ember', label: 'Ember', color: '#F97316', symbol: 'E' },
+  { id: 'sage', label: 'Sage', color: '#16A34A', symbol: 'S' },
+  { id: 'slate', label: 'Slate', color: '#475569', symbol: 'S' },
+  { id: 'violet', label: 'Violet', color: '#7C3AED', symbol: 'V' },
+];
 
 function validateCredentials(email, password, isSignup) {
   if (!email.trim() || !password) return 'Enter your email and password.';
@@ -64,16 +70,88 @@ function GoogleAuthButton({ isSignup, isSubmitting, onComplete, onError }) {
   );
 }
 
-function CharacterCreationScreen({ email }) {
+function CharacterCreationScreen({ onCharacterCreated }) {
+  const [name, setName] = useState('');
+  const [appearance, setAppearance] = useState(starterAppearances[0].id);
+  const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const selectedAppearance = starterAppearances.find((option) => option.id === appearance);
+
+  async function createCharacter() {
+    const trimmedName = name.trim();
+    if (trimmedName.length < 3 || trimmedName.length > 20) {
+      setError('Character name must be between 3 and 20 characters.');
+      return;
+    }
+    if (!/^[\p{L}\p{N}_ -]+$/u.test(trimmedName)) {
+      setError('Use letters, numbers, spaces, underscores, or hyphens only.');
+      return;
+    }
+
+    setError('');
+    setIsSubmitting(true);
+    try {
+      const { character } = await authApi.createCharacter(trimmedName, appearance);
+      onCharacterCreated(character);
+    } catch (creationError) {
+      setError(creationError.message || 'Unable to create your character. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  return (
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <ScrollView contentContainerStyle={styles.characterContent} keyboardShouldPersistTaps="handled">
+        <View style={styles.hero}>
+          <Text style={styles.eyebrow}>YOUR FIGHTER</Text>
+          <Text style={styles.title}>Choose your fighter</Text>
+        </View>
+        <View style={styles.previewCard}>
+          <View style={[styles.avatarPreview, { backgroundColor: selectedAppearance.color }]}>
+            <Text style={styles.avatarSymbol}>{selectedAppearance.symbol}</Text>
+          </View>
+          <Text selectable style={styles.previewName}>{name.trim() || 'Your fighter'}</Text>
+          <Text style={styles.previewAppearance}>{selectedAppearance.label} starter appearance</Text>
+        </View>
+        <View style={styles.form}>
+          <View style={styles.field}>
+            <Text style={styles.label}>Character name</Text>
+            <TextInput autoCapitalize="words" maxLength={20} onChangeText={setName} placeholder="Choose a name" placeholderTextColor="#94A3B8" style={styles.input} value={name} />
+            <Text style={styles.fieldHint}>3–20 characters</Text>
+          </View>
+          <View style={styles.field}>
+            <Text style={styles.label}>Starter appearance</Text>
+            <View style={styles.appearanceGrid}>
+              {starterAppearances.map((option) => {
+                const isSelected = option.id === appearance;
+                return (
+                  <Pressable accessibilityRole="button" disabled={isSubmitting} key={option.id} onPress={() => setAppearance(option.id)} style={[styles.appearanceOption, isSelected && styles.appearanceOptionSelected]}>
+                    <View style={[styles.appearanceSwatch, { backgroundColor: option.color }]}><Text style={styles.appearanceSymbol}>{option.symbol}</Text></View>
+                    <Text style={[styles.appearanceLabel, isSelected && styles.appearanceLabelSelected]}>{option.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+          {error ? <Text selectable style={styles.error}>{error}</Text> : null}
+          <Pressable accessibilityRole="button" disabled={isSubmitting} onPress={createCharacter} style={({ pressed }) => [styles.primaryButton, (pressed || isSubmitting) && styles.buttonPressed]}>
+            {isSubmitting ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>Create fighter</Text>}
+          </Pressable>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function TutorialScreen({ character }) {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       <View style={styles.successContent}>
-        <Text style={styles.eyebrow}>ACCOUNT READY</Text>
-        <Text style={styles.successTitle}>Choose your fighter</Text>
-        <Text selectable style={styles.successText}>{email} is signed in. Your next step is to name and customise your arena fighter.</Text>
-        <View style={styles.comingSoon}>
-          <Text style={styles.comingSoonText}>Character creation is next</Text>
-        </View>
+        <Text style={styles.eyebrow}>FIGHTER CREATED</Text>
+        <Text style={styles.successTitle}>Welcome, {character.name}</Text>
+        <Text selectable style={styles.successText}>Your first-time tutorial is next. It will show you how to enter the arena and fight.</Text>
+        <View style={styles.comingSoon}><Text style={styles.comingSoonText}>Tutorial is next</Text></View>
       </View>
     </SafeAreaView>
   );
@@ -204,6 +282,7 @@ function AppContent() {
   const [isRestoring, setIsRestoring] = useState(true);
   const [session, setSession] = useState(null);
   const [restoreError, setRestoreError] = useState('');
+  const [showTutorial, setShowTutorial] = useState(false);
 
   useEffect(() => {
     authApi.restoreSession()
@@ -216,7 +295,14 @@ function AppContent() {
     return <SafeAreaView style={styles.loadingScreen}><ActivityIndicator color="#2563EB" size="large" /></SafeAreaView>;
   }
   if (!session) return <AuthenticationScreen initialError={restoreError} onAuthenticated={setSession} />;
-  return session.needsCharacterCreation ? <CharacterCreationScreen email={session.user.email} /> : <ArenaHomeScreen email={session.user.email} />;
+  if (showTutorial) return <TutorialScreen character={session.character} />;
+  if (session.needsCharacterCreation) {
+    return <CharacterCreationScreen onCharacterCreated={(character) => {
+      setSession((current) => ({ ...current, character, needsCharacterCreation: false }));
+      setShowTutorial(true);
+    }} />;
+  }
+  return <ArenaHomeScreen email={session.user.email} />;
 }
 
 export default function App() {
@@ -233,6 +319,7 @@ const styles = StyleSheet.create({
   loadingScreen: { alignItems: 'center', backgroundColor: '#F8FAFC', flex: 1, justifyContent: 'center' },
   flex: { flex: 1 },
   content: { flexGrow: 1, justifyContent: 'center', padding: 24, gap: 28 },
+  characterContent: { padding: 24, gap: 22 },
   hero: { alignItems: 'center' },
   eyebrow: { color: '#2563EB', fontSize: 12, fontWeight: '800', letterSpacing: 1.5 },
   title: { color: '#0F172A', fontSize: 34, fontWeight: '800', letterSpacing: -1 },
@@ -240,6 +327,7 @@ const styles = StyleSheet.create({
   field: { gap: 7 },
   label: { color: '#334155', fontSize: 14, fontWeight: '700' },
   input: { backgroundColor: '#F8FAFC', borderColor: '#CBD5E1', borderRadius: 12, borderWidth: 1, color: '#0F172A', fontSize: 16, paddingHorizontal: 14, paddingVertical: 13 },
+  fieldHint: { color: '#64748B', fontSize: 12 },
   error: { backgroundColor: '#FEF2F2', borderColor: '#FECACA', borderRadius: 10, borderWidth: 1, color: '#B91C1C', fontSize: 14, padding: 12 },
   primaryButton: { alignItems: 'center', backgroundColor: '#2563EB', borderRadius: 12, minHeight: 50, justifyContent: 'center', paddingHorizontal: 16 },
   buttonPressed: { opacity: 0.7 },
@@ -255,6 +343,18 @@ const styles = StyleSheet.create({
   modeSwitch: { alignItems: 'center', padding: 4 },
   footer: { color: '#2563EB', fontSize: 14, fontWeight: '700', textAlign: 'center' },
   successContent: { flex: 1, justifyContent: 'center', padding: 32, gap: 12 },
+  previewCard: { alignItems: 'center', backgroundColor: '#FFFFFF', borderColor: '#E2E8F0', borderRadius: 20, borderWidth: 1, gap: 6, padding: 20 },
+  avatarPreview: { alignItems: 'center', borderRadius: 56, height: 112, justifyContent: 'center', width: 112 },
+  avatarSymbol: { color: '#FFFFFF', fontSize: 48, fontWeight: '800' },
+  previewName: { color: '#0F172A', fontSize: 21, fontWeight: '800', marginTop: 6 },
+  previewAppearance: { color: '#64748B', fontSize: 14 },
+  appearanceGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  appearanceOption: { alignItems: 'center', borderColor: '#E2E8F0', borderRadius: 12, borderWidth: 1, flexBasis: '47%', gap: 7, padding: 10 },
+  appearanceOptionSelected: { backgroundColor: '#EFF6FF', borderColor: '#2563EB' },
+  appearanceSwatch: { alignItems: 'center', borderRadius: 22, height: 44, justifyContent: 'center', width: 44 },
+  appearanceSymbol: { color: '#FFFFFF', fontSize: 18, fontWeight: '800' },
+  appearanceLabel: { color: '#334155', fontSize: 14, fontWeight: '700' },
+  appearanceLabelSelected: { color: '#1D4ED8' },
   successTitle: { color: '#0F172A', fontSize: 34, fontWeight: '800', letterSpacing: -1 },
   successText: { color: '#475569', fontSize: 16, lineHeight: 24 },
   comingSoon: { alignSelf: 'flex-start', backgroundColor: '#DBEAFE', borderRadius: 99, marginTop: 10, paddingHorizontal: 14, paddingVertical: 9 },

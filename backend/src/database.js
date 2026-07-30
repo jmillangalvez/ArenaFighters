@@ -32,6 +32,11 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS characters (
     id TEXT PRIMARY KEY,
     user_id TEXT UNIQUE NOT NULL,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    appearance TEXT NOT NULL,
+    level INTEGER NOT NULL DEFAULT 1,
+    experience INTEGER NOT NULL DEFAULT 0,
+    gold INTEGER NOT NULL DEFAULT 0,
     created_at TEXT DEFAULT (datetime('now')),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
   )
@@ -48,5 +53,13 @@ db.exec(`
   CREATE UNIQUE INDEX IF NOT EXISTS users_provider_subject_unique
   ON users(provider, provider_subject)
 `);
+
+const characterColumns = db.prepare('PRAGMA table_info(characters)').all().map(({ name }) => name);
+if (!characterColumns.includes('name')) db.exec('ALTER TABLE characters ADD COLUMN name TEXT');
+if (!characterColumns.includes('appearance')) db.exec('ALTER TABLE characters ADD COLUMN appearance TEXT');
+if (!characterColumns.includes('level')) db.exec('ALTER TABLE characters ADD COLUMN level INTEGER NOT NULL DEFAULT 1');
+if (!characterColumns.includes('experience')) db.exec('ALTER TABLE characters ADD COLUMN experience INTEGER NOT NULL DEFAULT 0');
+if (!characterColumns.includes('gold')) db.exec('ALTER TABLE characters ADD COLUMN gold INTEGER NOT NULL DEFAULT 0');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS characters_name_unique ON characters(name COLLATE NOCASE)');
 
 export default db;
