@@ -50,6 +50,30 @@ function CharacterCreationScreen({ email }) {
   );
 }
 
+function GoogleSignupButton({ completeSignup, isSubmitting, showError }) {
+  const [googleRequest, , promptGoogle] = Google.useIdTokenAuthRequest(googleConfiguration);
+
+  function handleGoogleSignup() {
+    if (!googleRequest) {
+      showError('Google sign-in is still preparing. Please try again in a moment.');
+      return;
+    }
+    completeSignup(async () => {
+      const result = await promptGoogle();
+      if (result.type !== 'success') throw new Error('Google sign-in was cancelled.');
+      const identityToken = result.authentication?.idToken || result.params?.id_token;
+      if (!identityToken) throw new Error('Google did not return an identity token. Please try again.');
+      return authApi.signupWithGoogle(identityToken);
+    });
+  }
+
+  return (
+    <Pressable accessibilityRole="button" disabled={isSubmitting} onPress={handleGoogleSignup} style={styles.socialButton}>
+      <Text style={styles.socialButtonText}>Continue with Google</Text>
+    </Pressable>
+  );
+}
+
 function CreateAccountScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -58,12 +82,11 @@ function CreateAccountScreen() {
   const [session, setSession] = useState(null);
   const [appleAvailable, setAppleAvailable] = useState(false);
 
-  const hasGoogleConfiguration = Boolean(
-    googleConfiguration.webClientId || googleConfiguration.iosClientId || googleConfiguration.androidClientId,
-  );
-  const [googleRequest, , promptGoogle] = Google.useIdTokenAuthRequest(
-    hasGoogleConfiguration ? googleConfiguration : { webClientId: 'not-configured' },
-  );
+  const googleClientId = Platform.select({
+    ios: googleConfiguration.iosClientId,
+    android: googleConfiguration.androidClientId,
+    default: googleConfiguration.webClientId,
+  });
 
   useEffect(() => {
     AppleAuthentication.isAvailableAsync().then(setAppleAvailable).catch(() => setAppleAvailable(false));
@@ -90,24 +113,6 @@ function CreateAccountScreen() {
     completeSignup(() => authApi.signupWithEmail(email.trim().toLowerCase(), password));
   }
 
-  function handleGoogleSignup() {
-    if (!hasGoogleConfiguration) {
-      setError('Google sign-in needs the EXPO_PUBLIC_GOOGLE_*_CLIENT_ID values configured.');
-      return;
-    }
-    if (!googleRequest) {
-      setError('Google sign-in is still preparing. Please try again in a moment.');
-      return;
-    }
-    completeSignup(async () => {
-      const result = await promptGoogle();
-      if (result.type !== 'success') throw new Error('Google sign-in was cancelled.');
-      const identityToken = result.authentication?.idToken || result.params?.id_token;
-      if (!identityToken) throw new Error('Google did not return an identity token. Please try again.');
-      return authApi.signupWithGoogle(identityToken);
-    });
-  }
-
   function handleAppleSignup() {
     completeSignup(async () => {
       const credential = await AppleAuthentication.signInAsync({
@@ -128,9 +133,7 @@ function CreateAccountScreen() {
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.select({ ios: 'padding' })}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.hero}>
-            <Text style={styles.eyebrow}>ARENA FIGHTERS</Text>
             <Text style={styles.title}>Enter the arena</Text>
-            <Text style={styles.subtitle}>Create your account, build your fighter, and begin your daily battles.</Text>
           </View>
 
           <View style={styles.form}>
@@ -175,9 +178,13 @@ function CreateAccountScreen() {
 
             <View style={styles.divider}><View style={styles.dividerLine} /><Text style={styles.dividerText}>OR</Text><View style={styles.dividerLine} /></View>
 
-            <Pressable accessibilityRole="button" disabled={isSubmitting} onPress={handleGoogleSignup} style={styles.socialButton}>
-              <Text style={styles.socialButtonText}>Continue with Google</Text>
-            </Pressable>
+            {googleClientId ? (
+              <GoogleSignupButton completeSignup={completeSignup} isSubmitting={isSubmitting} showError={setError} />
+            ) : (
+              <View style={[styles.socialButton, styles.disabledButton]}>
+                <Text style={styles.disabledButtonText}>Google sign-in setup pending</Text>
+              </View>
+            )}
             {appleAvailable ? (
               <AppleAuthentication.AppleAuthenticationButton
                 buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
@@ -209,10 +216,9 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#F8FAFC' },
   flex: { flex: 1 },
   content: { flexGrow: 1, justifyContent: 'center', padding: 24, gap: 28 },
-  hero: { gap: 8 },
+  hero: { alignItems: 'center' },
   eyebrow: { color: '#2563EB', fontSize: 12, fontWeight: '800', letterSpacing: 1.5 },
   title: { color: '#0F172A', fontSize: 34, fontWeight: '800', letterSpacing: -1 },
-  subtitle: { color: '#475569', fontSize: 16, lineHeight: 23 },
   form: { backgroundColor: '#FFFFFF', borderColor: '#E2E8F0', borderRadius: 20, borderWidth: 1, gap: 16, padding: 20 },
   field: { gap: 7 },
   label: { color: '#334155', fontSize: 14, fontWeight: '700' },
@@ -226,6 +232,8 @@ const styles = StyleSheet.create({
   dividerText: { color: '#64748B', fontSize: 12, fontWeight: '700' },
   socialButton: { alignItems: 'center', borderColor: '#CBD5E1', borderRadius: 12, borderWidth: 1, minHeight: 50, justifyContent: 'center', paddingHorizontal: 16 },
   socialButtonText: { color: '#0F172A', fontSize: 16, fontWeight: '700' },
+  disabledButton: { backgroundColor: '#F1F5F9', borderColor: '#E2E8F0' },
+  disabledButtonText: { color: '#94A3B8', fontSize: 16, fontWeight: '700' },
   appleButton: { height: 50, width: '100%' },
   footer: { color: '#64748B', fontSize: 14, textAlign: 'center' },
   successContent: { flex: 1, justifyContent: 'center', padding: 32, gap: 12 },
