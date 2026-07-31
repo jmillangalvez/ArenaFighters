@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
-import { createCharacter, findCharacterByUserId } from '../models/user.js';
+import { completeTutorial, createCharacter, findCharacterByUserId } from '../models/user.js';
 
 const router = Router();
 const starterAppearances = new Set(['ember', 'sage', 'slate', 'violet']);
@@ -33,6 +33,15 @@ router.post('/', authMiddleware, (req, res) => {
     console.error('Character creation error:', error);
     return res.status(500).json({ error: 'Unable to create your character. Please try again.' });
   }
+});
+
+router.post('/tutorial/complete', authMiddleware, (req, res) => {
+  const character = findCharacterByUserId(req.userId);
+  if (!character) {
+    return res.status(404).json({ error: 'Create your character before completing the tutorial' });
+  }
+
+  return res.json({ character: completeTutorial(req.userId) });
 });
 
 export default router;

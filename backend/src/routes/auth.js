@@ -8,7 +8,6 @@ import {
   findUserById,
   findUserByProvider,
   findCharacterByUserId,
-  userHasCharacter,
   verifyPassword,
 } from '../models/user.js';
 import { authMiddleware, generateToken } from '../middleware/auth.js';
@@ -21,12 +20,19 @@ function publicUser(user) {
   return { id: user.id, email: user.email };
 }
 
-function completeAuthentication(res, user, status = 200) {
-  return res.status(status).json({
+function sessionPayload(user) {
+  const character = findCharacterByUserId(user.id);
+  return {
     user: publicUser(user),
     token: generateToken(user.id),
-    needsCharacterCreation: !userHasCharacter(user.id),
-  });
+    character,
+    needsCharacterCreation: !character,
+    needsTutorial: Boolean(character && !character.tutorial_completed_at),
+  };
+}
+
+function completeAuthentication(res, user, status = 200) {
+  return res.status(status).json(sessionPayload(user));
 }
 
 router.post('/signup', (req, res) => {
@@ -141,8 +147,7 @@ router.post('/login', (req, res) => {
     return res.status(401).json({ error: 'Invalid email or password' });
   }
 
-  const token = generateToken(user.id);
-  res.json({ user: publicUser(user), token, needsCharacterCreation: !userHasCharacter(user.id) });
+  res.json(sessionPayload(user));
 });
 
 function findOAuthLoginUser(provider, identity) {
@@ -184,7 +189,12 @@ router.get('/me', authMiddleware, (req, res) => {
   const user = findUserById(req.userId);
   if (!user) return res.status(401).json({ error: 'Invalid or expired token' });
   const character = findCharacterByUserId(user.id);
-  return res.json({ user: publicUser(user), character, needsCharacterCreation: !character });
+  return res.json({
+    user: publicUser(user),
+    character,
+    needsCharacterCreation: !character,
+    needsTutorial: Boolean(character && !character.tutorial_completed_at),
+  });
 });
 
 export default router;

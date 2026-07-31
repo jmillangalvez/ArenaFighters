@@ -144,15 +144,43 @@ function CharacterCreationScreen({ onCharacterCreated }) {
   );
 }
 
-function TutorialScreen({ character }) {
+function TutorialScreen({ character, onTutorialCompleted }) {
+  const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  async function completeTutorial() {
+    setError('');
+    setIsSubmitting(true);
+    try {
+      const { character: updatedCharacter } = await authApi.completeTutorial();
+      onTutorialCompleted(updatedCharacter);
+    } catch (completionError) {
+      setError(completionError.message || 'Unable to continue. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <View style={styles.successContent}>
-        <Text style={styles.eyebrow}>FIGHTER CREATED</Text>
-        <Text style={styles.successTitle}>Welcome, {character.name}</Text>
-        <Text selectable style={styles.successText}>Your first-time tutorial is next. It will show you how to enter the arena and fight.</Text>
-        <View style={styles.comingSoon}><Text style={styles.comingSoonText}>Tutorial is next</Text></View>
-      </View>
+      <ScrollView contentContainerStyle={styles.tutorialContent}>
+        <View style={styles.hero}>
+          <Text style={styles.eyebrow}>FIGHTER CREATED</Text>
+          <Text selectable style={styles.successTitle}>Welcome, {character.name}</Text>
+        </View>
+        <View style={styles.tutorialCard}>
+          <Text style={styles.tutorialStep}>YOUR FIRST FIGHT</Text>
+          <Text selectable style={styles.tutorialTitle}>Enter the arena</Text>
+          <Text selectable style={styles.successText}>Choose an opponent, then watch your fighter battle automatically. Win fights to earn XP and gold.</Text>
+          <View style={styles.tutorialRule}>
+            <Text style={styles.tutorialRuleText}>Your first arena visit is ready.</Text>
+          </View>
+        </View>
+        {error ? <Text selectable style={styles.error}>{error}</Text> : null}
+        <Pressable accessibilityLabel="Continue to the arena" accessibilityRole="button" disabled={isSubmitting} onPress={completeTutorial} style={({ pressed }) => [styles.primaryButton, (pressed || isSubmitting) && styles.buttonPressed]}>
+          {isSubmitting ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>Continue to arena</Text>}
+        </Pressable>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -282,7 +310,6 @@ function AppContent() {
   const [isRestoring, setIsRestoring] = useState(true);
   const [session, setSession] = useState(null);
   const [restoreError, setRestoreError] = useState('');
-  const [showTutorial, setShowTutorial] = useState(false);
 
   useEffect(() => {
     authApi.restoreSession()
@@ -295,11 +322,14 @@ function AppContent() {
     return <SafeAreaView style={styles.loadingScreen}><ActivityIndicator color="#2563EB" size="large" /></SafeAreaView>;
   }
   if (!session) return <AuthenticationScreen initialError={restoreError} onAuthenticated={setSession} />;
-  if (showTutorial) return <TutorialScreen character={session.character} />;
   if (session.needsCharacterCreation) {
     return <CharacterCreationScreen onCharacterCreated={(character) => {
-      setSession((current) => ({ ...current, character, needsCharacterCreation: false }));
-      setShowTutorial(true);
+      setSession((current) => ({ ...current, character, needsCharacterCreation: false, needsTutorial: true }));
+    }} />;
+  }
+  if (session.needsTutorial) {
+    return <TutorialScreen character={session.character} onTutorialCompleted={(character) => {
+      setSession((current) => ({ ...current, character, needsTutorial: false }));
     }} />;
   }
   return <ArenaHomeScreen email={session.user.email} />;
@@ -320,6 +350,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { flexGrow: 1, justifyContent: 'center', padding: 24, gap: 28 },
   characterContent: { padding: 24, gap: 22 },
+  tutorialContent: { flexGrow: 1, justifyContent: 'center', padding: 24, gap: 22 },
   hero: { alignItems: 'center' },
   eyebrow: { color: '#2563EB', fontSize: 12, fontWeight: '800', letterSpacing: 1.5 },
   title: { color: '#0F172A', fontSize: 34, fontWeight: '800', letterSpacing: -1 },
@@ -343,6 +374,11 @@ const styles = StyleSheet.create({
   modeSwitch: { alignItems: 'center', padding: 4 },
   footer: { color: '#2563EB', fontSize: 14, fontWeight: '700', textAlign: 'center' },
   successContent: { flex: 1, justifyContent: 'center', padding: 32, gap: 12 },
+  tutorialCard: { backgroundColor: '#FFFFFF', borderColor: '#E2E8F0', borderRadius: 20, borderWidth: 1, gap: 14, padding: 22 },
+  tutorialStep: { color: '#2563EB', fontSize: 12, fontWeight: '800', letterSpacing: 1.4 },
+  tutorialTitle: { color: '#0F172A', fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
+  tutorialRule: { alignSelf: 'flex-start', backgroundColor: '#DBEAFE', borderRadius: 99, paddingHorizontal: 14, paddingVertical: 9 },
+  tutorialRuleText: { color: '#1D4ED8', fontWeight: '700' },
   previewCard: { alignItems: 'center', backgroundColor: '#FFFFFF', borderColor: '#E2E8F0', borderRadius: 20, borderWidth: 1, gap: 6, padding: 20 },
   avatarPreview: { alignItems: 'center', borderRadius: 56, height: 112, justifyContent: 'center', width: 112 },
   avatarSymbol: { color: '#FFFFFF', fontSize: 48, fontWeight: '800' },

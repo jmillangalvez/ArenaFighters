@@ -54,6 +54,11 @@ export const authApi = {
     if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
     return post('/api/characters', { name, appearance }, { Authorization: `Bearer ${token}` });
   },
+  completeTutorial: async () => {
+    const token = await SecureStore.getItemAsync(TOKEN_KEY);
+    if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
+    return post('/api/characters/tutorial/complete', {}, { Authorization: `Bearer ${token}` });
+  },
   restoreSession: async () => {
     const token = await SecureStore.getItemAsync(TOKEN_KEY);
     if (!token) return null;

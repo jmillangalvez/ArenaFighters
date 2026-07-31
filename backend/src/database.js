@@ -37,6 +37,7 @@ db.exec(`
     level INTEGER NOT NULL DEFAULT 1,
     experience INTEGER NOT NULL DEFAULT 0,
     gold INTEGER NOT NULL DEFAULT 0,
+    tutorial_completed_at TEXT,
     created_at TEXT DEFAULT (datetime('now')),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
   )
@@ -60,6 +61,7 @@ if (!characterColumns.includes('appearance')) db.exec('ALTER TABLE characters AD
 if (!characterColumns.includes('level')) db.exec('ALTER TABLE characters ADD COLUMN level INTEGER NOT NULL DEFAULT 1');
 if (!characterColumns.includes('experience')) db.exec('ALTER TABLE characters ADD COLUMN experience INTEGER NOT NULL DEFAULT 0');
 if (!characterColumns.includes('gold')) db.exec('ALTER TABLE characters ADD COLUMN gold INTEGER NOT NULL DEFAULT 0');
+if (!characterColumns.includes('tutorial_completed_at')) db.exec('ALTER TABLE characters ADD COLUMN tutorial_completed_at TEXT');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS characters_name_unique ON characters(name COLLATE NOCASE)');
 
 export default db;

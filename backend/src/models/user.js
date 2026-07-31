@@ -31,7 +31,7 @@ export function userHasCharacter(userId) {
 
 export function findCharacterByUserId(userId) {
   return db.prepare(
-    'SELECT id, user_id, name, appearance, level, experience, gold, created_at FROM characters WHERE user_id = ?'
+    'SELECT id, user_id, name, appearance, level, experience, gold, tutorial_completed_at, created_at FROM characters WHERE user_id = ?'
   ).get(userId);
 }
 
@@ -40,6 +40,13 @@ export function createCharacter({ userId, name, appearance }) {
   db.prepare(
     'INSERT INTO characters (id, user_id, name, appearance) VALUES (?, ?, ?, ?)'
   ).run(id, userId, name, appearance);
+  return findCharacterByUserId(userId);
+}
+
+export function completeTutorial(userId) {
+  db.prepare(
+    "UPDATE characters SET tutorial_completed_at = COALESCE(tutorial_completed_at, datetime('now')) WHERE user_id = ?"
+  ).run(userId);
   return findCharacterByUserId(userId);
 }
 
