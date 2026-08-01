@@ -35,12 +35,20 @@ function post(path, body, headers) {
   return request(path, { method: 'POST', headers, body: JSON.stringify(body) });
 }
 
+function get(path, headers) {
+  return request(path, { headers });
+}
+function put(path, body, headers) {
+  return request(path, { method: 'PUT', headers, body: JSON.stringify(body) });
+}
+
 async function persistSession(session) {
   await SecureStore.setItemAsync(TOKEN_KEY, session.token);
   return session;
 }
 
 export const authApi = {
+  checkEmail: (email) => post('/email-status', { email }),
   signupWithEmail: (email, password) => post('/signup', { email, password }).then(persistSession),
   signupWithGoogle: (identityToken) => post('/signup/google', { identityToken }).then(persistSession),
   signupWithApple: (identityToken, email) => post('/signup/apple', { identityToken, email }).then(persistSession),
@@ -49,10 +57,25 @@ export const authApi = {
   loginWithApple: (identityToken, email) => post('/login/apple', { identityToken, email }).then(persistSession),
   getToken: () => SecureStore.getItemAsync(TOKEN_KEY),
   clearSession: () => SecureStore.deleteItemAsync(TOKEN_KEY),
-  createCharacter: async (name, appearance) => {
+  getCharacterProfile: async () => {
     const token = await SecureStore.getItemAsync(TOKEN_KEY);
     if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
-    return post('/api/characters', { name, appearance }, { Authorization: `Bearer ${token}` });
+    return get('/api/characters/me', { Authorization: `Bearer ${token}` });
+  },
+  getCompatibleInventory: async (gear) => {
+    const token = await SecureStore.getItemAsync(TOKEN_KEY);
+    if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
+    return get(`/api/characters/me/inventory?gear=${gear}`, { Authorization: `Bearer ${token}` });
+  },
+  setEquipment: async (gear, itemId = null) => {
+    const token = await SecureStore.getItemAsync(TOKEN_KEY);
+    if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
+    return put(`/api/characters/me/equipment/${gear}`, { itemId }, { Authorization: `Bearer ${token}` });
+  },
+  createCharacter: async (name, fighterClass) => {
+    const token = await SecureStore.getItemAsync(TOKEN_KEY);
+    if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
+    return post('/api/characters', { name, fighterClass }, { Authorization: `Bearer ${token}` });
   },
   completeTutorial: async () => {
     const token = await SecureStore.getItemAsync(TOKEN_KEY);

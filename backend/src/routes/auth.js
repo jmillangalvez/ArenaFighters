@@ -35,6 +35,14 @@ function completeAuthentication(res, user, status = 200) {
   return res.status(status).json(sessionPayload(user));
 }
 
+router.post('/email-status', (req, res) => {
+  const email = req.body.email?.trim().toLowerCase();
+  if (!email || !emailRegex.test(email)) {
+    return res.status(400).json({ error: 'Enter a valid email address' });
+  }
+  return res.json({ exists: Boolean(findUserByEmail(email)) });
+});
+
 router.post('/signup', (req, res) => {
   const { password } = req.body;
   const email = req.body.email?.trim().toLowerCase();
