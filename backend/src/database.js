@@ -36,6 +36,7 @@ db.exec(`
     appearance TEXT NOT NULL,
     fighter_class TEXT NOT NULL DEFAULT 'warrior',
     level INTEGER NOT NULL DEFAULT 1,
+    matchmaking_key REAL NOT NULL DEFAULT 0.5,
     experience INTEGER NOT NULL DEFAULT 0,
     gold INTEGER NOT NULL DEFAULT 0,
     health INTEGER NOT NULL DEFAULT 100,
@@ -44,6 +45,13 @@ db.exec(`
     agility INTEGER NOT NULL DEFAULT 10,
     mana INTEGER NOT NULL DEFAULT 100,
     intelligence INTEGER NOT NULL DEFAULT 20,
+    health_upgrades INTEGER NOT NULL DEFAULT 0,
+    strength_upgrades INTEGER NOT NULL DEFAULT 0,
+    speed_upgrades INTEGER NOT NULL DEFAULT 0,
+    agility_upgrades INTEGER NOT NULL DEFAULT 0,
+    mana_upgrades INTEGER NOT NULL DEFAULT 0,
+    intelligence_upgrades INTEGER NOT NULL DEFAULT 0,
+    pending_stat_points INTEGER NOT NULL DEFAULT 0,
     tutorial_completed_at TEXT,
     created_at TEXT DEFAULT (datetime('now')),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -67,6 +75,7 @@ if (!characterColumns.includes('name')) db.exec('ALTER TABLE characters ADD COLU
 if (!characterColumns.includes('appearance')) db.exec('ALTER TABLE characters ADD COLUMN appearance TEXT');
 if (!characterColumns.includes('fighter_class')) db.exec("ALTER TABLE characters ADD COLUMN fighter_class TEXT NOT NULL DEFAULT 'warrior'");
 if (!characterColumns.includes('level')) db.exec('ALTER TABLE characters ADD COLUMN level INTEGER NOT NULL DEFAULT 1');
+if (!characterColumns.includes('matchmaking_key')) db.exec('ALTER TABLE characters ADD COLUMN matchmaking_key REAL NOT NULL DEFAULT 0.5');
 if (!characterColumns.includes('experience')) db.exec('ALTER TABLE characters ADD COLUMN experience INTEGER NOT NULL DEFAULT 0');
 if (!characterColumns.includes('gold')) db.exec('ALTER TABLE characters ADD COLUMN gold INTEGER NOT NULL DEFAULT 0');
 if (!characterColumns.includes('health')) db.exec('ALTER TABLE characters ADD COLUMN health INTEGER NOT NULL DEFAULT 100');
@@ -75,8 +84,16 @@ if (!characterColumns.includes('speed')) db.exec('ALTER TABLE characters ADD COL
 if (!characterColumns.includes('agility')) db.exec('ALTER TABLE characters ADD COLUMN agility INTEGER NOT NULL DEFAULT 10');
 if (!characterColumns.includes('mana')) db.exec('ALTER TABLE characters ADD COLUMN mana INTEGER NOT NULL DEFAULT 100');
 if (!characterColumns.includes('intelligence')) db.exec('ALTER TABLE characters ADD COLUMN intelligence INTEGER NOT NULL DEFAULT 20');
+if (!characterColumns.includes('health_upgrades')) db.exec('ALTER TABLE characters ADD COLUMN health_upgrades INTEGER NOT NULL DEFAULT 0');
+if (!characterColumns.includes('strength_upgrades')) db.exec('ALTER TABLE characters ADD COLUMN strength_upgrades INTEGER NOT NULL DEFAULT 0');
+if (!characterColumns.includes('speed_upgrades')) db.exec('ALTER TABLE characters ADD COLUMN speed_upgrades INTEGER NOT NULL DEFAULT 0');
+if (!characterColumns.includes('agility_upgrades')) db.exec('ALTER TABLE characters ADD COLUMN agility_upgrades INTEGER NOT NULL DEFAULT 0');
+if (!characterColumns.includes('mana_upgrades')) db.exec('ALTER TABLE characters ADD COLUMN mana_upgrades INTEGER NOT NULL DEFAULT 0');
+if (!characterColumns.includes('intelligence_upgrades')) db.exec('ALTER TABLE characters ADD COLUMN intelligence_upgrades INTEGER NOT NULL DEFAULT 0');
+if (!characterColumns.includes('pending_stat_points')) db.exec('ALTER TABLE characters ADD COLUMN pending_stat_points INTEGER NOT NULL DEFAULT 0');
 if (!characterColumns.includes('tutorial_completed_at')) db.exec('ALTER TABLE characters ADD COLUMN tutorial_completed_at TEXT');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS characters_name_unique ON characters(name COLLATE NOCASE)');
+db.exec('CREATE INDEX IF NOT EXISTS characters_level_matchmaking_key_idx ON characters(level, matchmaking_key)');
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -94,10 +111,17 @@ if (!db.prepare('SELECT 1 FROM schema_migrations WHERE id = ?').get(baseStatsMig
   db.prepare('INSERT INTO schema_migrations (id) VALUES (?)').run(baseStatsMigrationId);
 }
 
+const matchmakingKeyMigrationId = '2026-08-02-matchmaking-random-key';
+if (!db.prepare('SELECT 1 FROM schema_migrations WHERE id = ?').get(matchmakingKeyMigrationId)) {
+  db.prepare('UPDATE characters SET matchmaking_key = (random() & 9223372036854775807) * 1.0 / 9223372036854775807.0 WHERE matchmaking_key = 0.5').run();
+  db.prepare('INSERT INTO schema_migrations (id) VALUES (?)').run(matchmakingKeyMigrationId);
+}
+
 db.exec(`
   CREATE TABLE IF NOT EXISTS items (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, fighter_class TEXT NOT NULL,
-    gear TEXT NOT NULL, rarity TEXT NOT NULL, attributes TEXT NOT NULL DEFAULT '{}'
+    gear TEXT NOT NULL, rarity TEXT NOT NULL, attributes TEXT NOT NULL DEFAULT '{}',
+    mana_cost INTEGER, cooldown INTEGER, effect TEXT, combat_effect TEXT, price INTEGER NOT NULL DEFAULT 0
   );
   CREATE TABLE IF NOT EXISTS character_inventory (
     character_id TEXT NOT NULL, item_id TEXT NOT NULL,
@@ -112,5 +136,83 @@ db.exec(`
     FOREIGN KEY (item_id) REFERENCES items(id) ON DELETE CASCADE
   );
 `);
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS battle_results (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    battle_json TEXT NOT NULL,
+    summary_json TEXT,
+    resolved_at TEXT,
+    viewed_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+`);
+
+const battleResultColumns = db.prepare('PRAGMA table_info(battle_results)').all().map(({ name }) => name);
+if (!battleResultColumns.includes('viewed_at')) db.exec('ALTER TABLE battle_results ADD COLUMN viewed_at TEXT');
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS character_battle_allowances (
+    user_id TEXT PRIMARY KEY,
+    reset_key TEXT NOT NULL,
+    battles_used INTEGER NOT NULL DEFAULT 0,
+    time_zone TEXT NOT NULL DEFAULT 'UTC',
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+`);
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS character_daily_opponents (
+    user_id TEXT NOT NULL,
+    reset_key TEXT NOT NULL,
+    opponent_character_id TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (user_id, reset_key, opponent_character_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (opponent_character_id) REFERENCES characters(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS character_daily_opponents_lookup_idx
+  ON character_daily_opponents(user_id, reset_key, opponent_character_id);
+`);
+
+const itemColumns = db.prepare('PRAGMA table_info(items)').all().map(({ name }) => name);
+if (!itemColumns.includes('mana_cost')) db.exec('ALTER TABLE items ADD COLUMN mana_cost INTEGER');
+if (!itemColumns.includes('cooldown')) db.exec('ALTER TABLE items ADD COLUMN cooldown INTEGER');
+if (!itemColumns.includes('effect')) db.exec('ALTER TABLE items ADD COLUMN effect TEXT');
+if (!itemColumns.includes('combat_effect')) db.exec('ALTER TABLE items ADD COLUMN combat_effect TEXT');
+if (!itemColumns.includes('price')) db.exec('ALTER TABLE items ADD COLUMN price INTEGER NOT NULL DEFAULT 0');
+db.prepare('UPDATE items SET price = 15 WHERE price = 0').run();
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS character_shop_offers (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    reset_key TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    price INTEGER NOT NULL,
+    sold_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE(user_id, reset_key, item_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (item_id) REFERENCES items(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS character_shop_offers_lookup_idx
+  ON character_shop_offers(user_id, reset_key, sold_at);
+`);
+
+const skillSlotMigrationId = '2026-08-01-replace-secondary-with-skill';
+if (!db.prepare('SELECT 1 FROM schema_migrations WHERE id = ?').get(skillSlotMigrationId)) {
+  db.prepare("UPDATE character_equipment SET gear = 'skill' WHERE gear = 'secondary'").run();
+  db.prepare(`
+    UPDATE items
+    SET gear = 'skill', attributes = '{}', mana_cost = COALESCE(mana_cost, 0),
+      cooldown = COALESCE(cooldown, 0), effect = COALESCE(effect, 'Effect not configured.')
+    WHERE gear = 'secondary'
+  `).run();
+  db.prepare('INSERT INTO schema_migrations (id) VALUES (?)').run(skillSlotMigrationId);
+}
 
 export default db;

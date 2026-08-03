@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
-import { completeTutorial, createCharacter, equipItem, findCharacterByUserId, getCompatibleInventory, getEffectiveStats, getEquipment, getLevelProgress, unequipItem } from '../models/user.js';
+import { completeTutorial, createCharacter, equipItem, findCharacterByUserId, getCompatibleInventory, getEffectiveStats, getEquipment, getLevelProgress, getStatUpgradeOptions, unequipItem, upgradeCharacterStat } from '../models/user.js';
 
 const router = Router();
 const fighterClasses = new Set(['warrior', 'assassin', 'mage', 'archer']);
@@ -46,15 +46,19 @@ router.get('/me', authMiddleware, (req, res) => {
     equipment: getEquipment(character.id),
     stats: getEffectiveStats(character),
     levelProgress: getLevelProgress(character),
+    levelUpOptions: getStatUpgradeOptions(character),
   });
 });
 
-const gearSlots = new Set(['weapon', 'secondary', 'armor', 'accessory']);
+const gearSlots = new Set(['weapon', 'skill', 'armor', 'accessory']);
 router.get('/me/inventory', authMiddleware, (req, res) => {
   const character = findCharacterByUserId(req.userId);
   const { gear } = req.query;
   if (!character || !gearSlots.has(gear)) return res.status(400).json({ error: 'Choose a valid equipment slot' });
-  return res.json({ items: getCompatibleInventory(character.id, character.fighter_class, gear) });
+  return res.json({
+    items: getCompatibleInventory(character.id, character.fighter_class, gear),
+    equippedItem: getEquipment(character.id)[gear],
+  });
 });
 router.put('/me/equipment/:gear', authMiddleware, (req, res) => {
   const character = findCharacterByUserId(req.userId); const { gear } = req.params;
@@ -62,6 +66,16 @@ router.put('/me/equipment/:gear', authMiddleware, (req, res) => {
   if (!req.body.itemId) { unequipItem(character.id, gear); return res.json({ equipment: getEquipment(character.id), stats: getEffectiveStats(character) }); }
   if (!equipItem(character.id, req.body.itemId, character.fighter_class, gear)) return res.status(400).json({ error: 'That item cannot be equipped here' });
   return res.json({ equipment: getEquipment(character.id), stats: getEffectiveStats(character) });
+});
+
+router.post('/me/stats/upgrade', authMiddleware, (req, res) => {
+  const result = upgradeCharacterStat(req.userId, req.body.stat);
+  if (result.error) return res.status(400).json({ error: result.error });
+  return res.json({
+    character: result.character,
+    stats: getEffectiveStats(result.character),
+    levelUpOptions: getStatUpgradeOptions(result.character),
+  });
 });
 
 router.post('/tutorial/complete', authMiddleware, (req, res) => {

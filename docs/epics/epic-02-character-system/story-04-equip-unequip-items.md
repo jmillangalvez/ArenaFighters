@@ -1,19 +1,26 @@
-# Story 4: Equip / Unequip Items from Inventory
+# Story 4: Equip Items from Inventory
 
 ## Description
-Players can select a profile equipment slot, browse only compatible owned items, equip one item to that slot, or unequip the current item.
+
+Players can select a profile equipment slot, review the current item, and choose a compatible owned replacement.
 
 ## Acceptance Criteria
-- Tapping Weapon, Secondary, Armor, or Accessory opens that slot's item-selection screen.
+
+- Tapping Weapon, Skill, Armor, or Accessory opens that slot's item-selection screen.
 - The selection screen shows only inventory items owned by the authenticated player's character.
-- It filters items by the selected gear slot and the character's class; items from other classes remain owned but are not shown.
-- Each item displays its name, class, gear type, rarity, and its base-stat bonuses.
-- Selecting a compatible item equips it to the chosen slot and returns to the profile with the slot updated.
-- Equipping replaces the previously equipped item in that same slot without removing it from inventory.
-- An equipped slot can be explicitly unequipped, returning it to the empty state.
-- Equipped-item bonuses are included in the character's displayed effective stats and are removed when the item is unequipped.
-- The backend validates ownership, slot type, and class compatibility; a player cannot equip another player's or incompatible item.
-- Loading, empty inventory, network errors, and failed equip/unequip requests have clear retryable states.
+- It filters items by the selected gear slot and the character's class. Items from other classes remain owned but are not shown.
+- Each non-Skill item displays its name, class, gear type, rarity, and base-stat bonuses.
+- Skills display their mana cost, cooldown, and effect text instead of base-stat bonuses. Equipping a Skill does not change the character's displayed stats.
+- The current equipped item is fixed at the top of the selection screen and excluded from the scrollable alternatives list.
+- Tapping an alternative marks it with a red selection border but does not immediately change equipment.
+- The bottom action is disabled until an alternative is selected. It then reads `Equip Weapon`, `Equip Skill`, `Equip Armor`, or `Equip Accessory` for the selected slot.
+- Confirming the action equips the selected item and returns to the profile with the slot and effective stats updated.
+- Equipping replaces the previously equipped item in that slot without removing it from inventory.
+- Players cannot unequip an item through this screen.
+- The backend validates ownership, slot type, and class compatibility. A player cannot equip another player's or an incompatible item.
+- A newly created character receives and equips one class-specific starter Weapon, Skill, Armor, and Accessory.
+- Loading, empty inventory, network errors, and failed equip requests have clear retryable states.
 
 ## Notes
-- Inventory acquisition and shop browsing are later stories. This story includes seeded test items for JaimeMG only.
+
+- Inventory acquisition and shop browsing are later stories. Test inventory is seeded for JaimeMG only.

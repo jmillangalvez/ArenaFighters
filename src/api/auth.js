@@ -72,6 +72,41 @@ export const authApi = {
     if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
     return put(`/api/characters/me/equipment/${gear}`, { itemId }, { Authorization: `Bearer ${token}` });
   },
+  upgradeStat: async (stat) => {
+    const token = await SecureStore.getItemAsync(TOKEN_KEY);
+    if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
+    return post('/api/characters/me/stats/upgrade', { stat }, { Authorization: `Bearer ${token}` });
+  },
+  getTestOpponent: async () => {
+    const token = await SecureStore.getItemAsync(TOKEN_KEY);
+    if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
+    return get('/api/battles/test-opponent', { Authorization: `Bearer ${token}` });
+  },
+  getBattleAllowance: async (timeZone) => {
+    const token = await SecureStore.getItemAsync(TOKEN_KEY);
+    if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
+    return get(`/api/battles/allowance?timeZone=${encodeURIComponent(timeZone)}`, { Authorization: `Bearer ${token}` });
+  },
+  startMatchmadeBattle: async (timeZone) => {
+    const token = await SecureStore.getItemAsync(TOKEN_KEY);
+    if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
+    return post('/api/battles/matchmaking/start', { timeZone }, { Authorization: `Bearer ${token}` });
+  },
+  resolveTestBattle: async (battleId) => {
+    const token = await SecureStore.getItemAsync(TOKEN_KEY);
+    if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
+    return post('/api/battles/test-opponent/resolve', { battleId }, { Authorization: `Bearer ${token}` });
+  },
+  getPendingBattleSummary: async () => {
+    const token = await SecureStore.getItemAsync(TOKEN_KEY);
+    if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
+    return get('/api/battles/pending-summary', { Authorization: `Bearer ${token}` });
+  },
+  markBattleSummaryViewed: async (battleId) => {
+    const token = await SecureStore.getItemAsync(TOKEN_KEY);
+    if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
+    return post(`/api/battles/results/${encodeURIComponent(battleId)}/viewed`, {}, { Authorization: `Bearer ${token}` });
+  },
   createCharacter: async (name, fighterClass) => {
     const token = await SecureStore.getItemAsync(TOKEN_KEY);
     if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
@@ -81,6 +116,26 @@ export const authApi = {
     const token = await SecureStore.getItemAsync(TOKEN_KEY);
     if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
     return post('/api/characters/tutorial/complete', {}, { Authorization: `Bearer ${token}` });
+  },
+  getRegularShop: async (timeZone) => {
+    const token = await SecureStore.getItemAsync(TOKEN_KEY);
+    if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
+    return get(`/api/shop/regular?timeZone=${encodeURIComponent(timeZone)}`, { Authorization: `Bearer ${token}` });
+  },
+  buyRegularShopItem: async (offerId, timeZone) => {
+    const token = await SecureStore.getItemAsync(TOKEN_KEY);
+    if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
+    return post(`/api/shop/regular/${encodeURIComponent(offerId)}/buy`, { timeZone }, { Authorization: `Bearer ${token}` });
+  },
+  getSellInventory: async () => {
+    const token = await SecureStore.getItemAsync(TOKEN_KEY);
+    if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
+    return get('/api/shop/inventory', { Authorization: `Bearer ${token}` });
+  },
+  sellInventoryItems: async (itemIds) => {
+    const token = await SecureStore.getItemAsync(TOKEN_KEY);
+    if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
+    return post('/api/shop/inventory/sell', { itemIds }, { Authorization: `Bearer ${token}` });
   },
   restoreSession: async () => {
     const token = await SecureStore.getItemAsync(TOKEN_KEY);

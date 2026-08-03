@@ -1,0 +1,17 @@
+export const palette = {
+  black: '#111111',
+  charcoal: '#27272A',
+  gray: '#71717A',
+  muted: '#A1A1AA',
+  line: '#E4E4E7',
+  canvas: '#F7F7F7',
+  white: '#FFFFFF',
+  red: '#940000',
+  redDark: '#6E0000',
+  redSoft: '#FFF1F1',
+  blue: '#2563EB',
+  rarityCommon: '#71717A',
+  rarityRare: '#2563EB',
+  rarityEpic: '#7E22CE',
+  rarityLegendary: '#CA8A04',
+};
