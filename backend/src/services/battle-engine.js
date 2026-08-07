@@ -40,12 +40,12 @@ function performAction(actor, target, random) {
     if (skill.combatEffect.type === 'damage') {
       const damage = scaleSkillAmount(actor, skill.combatEffect.amount);
       target.hp = Math.max(0, target.hp - damage);
-      return { type: 'skill', skill: skill.name, damage, dodged: false };
+      return { type: 'skill', skill: skill.name, skillId: skill.id, damage, dodged: false };
     }
 
     const amount = scaleSkillAmount(actor, skill.combatEffect.amount);
     actor.buffs.push({ stat: skill.combatEffect.stat, amount, remainingTurns: skill.combatEffect.duration, fresh: true });
-    return { type: 'skill', skill: skill.name, damage: 0, dodged: false, boost: { stat: skill.combatEffect.stat, amount, duration: skill.combatEffect.duration } };
+    return { type: 'skill', skill: skill.name, skillId: skill.id, damage: 0, dodged: false, boost: { stat: skill.combatEffect.stat, amount, duration: skill.combatEffect.duration } };
   }
 
   const dodged = random() * 100 < Math.max(0, Math.min(currentStat(target, 'agility'), 100));

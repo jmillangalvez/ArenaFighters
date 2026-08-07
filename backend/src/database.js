@@ -243,6 +243,108 @@ db.exec(`
   WHERE offers.sold_at IS NOT NULL
 `);
 
+db.exec(`
+  CREATE TABLE IF NOT EXISTS friendships (
+    user_one_id TEXT NOT NULL,
+    user_two_id TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (user_one_id, user_two_id),
+    CHECK (user_one_id < user_two_id),
+    FOREIGN KEY (user_one_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_two_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS friend_requests (
+    id TEXT PRIMARY KEY,
+    sender_user_id TEXT NOT NULL,
+    recipient_user_id TEXT NOT NULL,
+    relationship_key TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'accepted', 'rejected')),
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    responded_at TEXT,
+    CHECK (sender_user_id <> recipient_user_id),
+    FOREIGN KEY (sender_user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (recipient_user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS friend_requests_pending_pair_idx
+  ON friend_requests(relationship_key) WHERE status = 'pending';
+  CREATE INDEX IF NOT EXISTS friend_requests_recipient_idx
+  ON friend_requests(recipient_user_id, status, created_at DESC);
+
+  CREATE TABLE IF NOT EXISTS direct_messages (
+    id TEXT PRIMARY KEY,
+    sender_user_id TEXT NOT NULL,
+    recipient_user_id TEXT NOT NULL,
+    body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 1000),
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    read_at TEXT,
+    CHECK (sender_user_id <> recipient_user_id),
+    FOREIGN KEY (sender_user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (recipient_user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS direct_messages_conversation_idx
+  ON direct_messages(sender_user_id, recipient_user_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS direct_messages_unread_idx
+  ON direct_messages(recipient_user_id, read_at, created_at DESC);
+`);
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS clans (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    visibility TEXT NOT NULL CHECK(visibility IN ('public', 'private')),
+    max_members INTEGER NOT NULL DEFAULT 20 CHECK(max_members BETWEEN 2 AND 100),
+    leader_user_id TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (leader_user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS clan_memberships (
+    clan_id TEXT NOT NULL,
+    user_id TEXT NOT NULL UNIQUE,
+    role TEXT NOT NULL DEFAULT 'member' CHECK(role IN ('leader', 'member')),
+    joined_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (clan_id, user_id),
+    FOREIGN KEY (clan_id) REFERENCES clans(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS clan_memberships_clan_idx
+  ON clan_memberships(clan_id, role, joined_at);
+
+  CREATE TABLE IF NOT EXISTS clan_join_requests (
+    id TEXT PRIMARY KEY,
+    clan_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'accepted', 'rejected')),
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    responded_at TEXT,
+    FOREIGN KEY (clan_id) REFERENCES clans(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS clan_join_requests_pending_idx
+  ON clan_join_requests(clan_id, user_id) WHERE status = 'pending';
+  CREATE INDEX IF NOT EXISTS clan_join_requests_clan_idx
+  ON clan_join_requests(clan_id, status, created_at);
+
+  CREATE TABLE IF NOT EXISTS clan_messages (
+    id TEXT PRIMARY KEY,
+    clan_id TEXT NOT NULL,
+    sender_user_id TEXT NOT NULL,
+    message_type TEXT NOT NULL DEFAULT 'user' CHECK(message_type IN ('user', 'system')),
+    body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 1000),
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (clan_id) REFERENCES clans(id) ON DELETE CASCADE,
+    FOREIGN KEY (sender_user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS clan_messages_history_idx
+  ON clan_messages(clan_id, created_at DESC);
+`);
+
+const clanMessageColumns = db.prepare('PRAGMA table_info(clan_messages)').all().map(({ name }) => name);
+if (!clanMessageColumns.includes('message_type')) {
+  db.exec("ALTER TABLE clan_messages ADD COLUMN message_type TEXT NOT NULL DEFAULT 'user' CHECK(message_type IN ('user', 'system'))");
+}
+
 const skillSlotMigrationId = '2026-08-01-replace-secondary-with-skill';
 if (!db.prepare('SELECT 1 FROM schema_migrations WHERE id = ?').get(skillSlotMigrationId)) {
   db.prepare("UPDATE character_equipment SET gear = 'skill' WHERE gear = 'secondary'").run();

@@ -1,26 +1,26 @@
 import { palette } from '../theme/palette';
 
 export const fighterClasses = [
-  { id: 'warrior', label: 'Warrior', color: palette.black, symbol: 'W' },
-  { id: 'assassin', label: 'Assassin', color: palette.charcoal, symbol: 'A' },
-  { id: 'mage', label: 'Mage', color: palette.muted, symbol: 'M' },
-  { id: 'archer', label: 'Archer', color: palette.red, symbol: 'A' },
+  { id: 'warrior', labelKey: 'class.warrior', color: palette.black, symbol: 'W' },
+  { id: 'assassin', labelKey: 'class.assassin', color: palette.charcoal, symbol: 'A' },
+  { id: 'mage', labelKey: 'class.mage', color: palette.muted, symbol: 'M' },
+  { id: 'archer', labelKey: 'class.archer', color: palette.red, symbol: 'A' },
 ];
 
 export const statLabels = {
-  health: 'HP',
-  strength: 'Strength',
-  speed: 'Speed',
-  agility: 'Agility',
-  mana: 'Mana',
-  intelligence: 'Intelligence',
+  health: 'stat.health',
+  strength: 'stat.strength',
+  speed: 'stat.speed',
+  agility: 'stat.agility',
+  mana: 'stat.mana',
+  intelligence: 'stat.intelligence',
 };
 
 export const equipmentSlots = [
-  ['weapon', 'Weapon'],
-  ['skill', 'Skill'],
-  ['armor', 'Armor'],
-  ['accessory', 'Accessory'],
+  ['weapon', 'gear.weapon'],
+  ['skill', 'gear.skill'],
+  ['armor', 'gear.armor'],
+  ['accessory', 'gear.accessory'],
 ];
 
 export const rarityColors = {

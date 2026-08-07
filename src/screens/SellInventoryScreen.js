@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { authApi } from '../api/auth';
+import { BackButton } from '../components/navigation/back-button';
 import { rarityColors } from '../constants/game';
 import { styles } from '../styles/appStyles';
 import { palette } from '../theme/palette';
@@ -45,7 +46,7 @@ export function SellInventoryScreen({ onBack, onCharacterUpdated }) {
 
   if (detailItem) {
     return <SafeAreaView edges={['top']} style={styles.shopSafeArea}><View style={styles.shopDetailPage}>
-      <View style={styles.shopDetailTop}><Pressable accessibilityRole="button" onPress={() => setDetailItem(null)} style={styles.shopBack}><Text selectable style={styles.shopBackText}>Back</Text></Pressable><Text selectable style={styles.shopGold}>Gold {gold}</Text></View>
+      <View style={styles.shopDetailTop}><BackButton onPress={() => setDetailItem(null)} /><Text selectable style={styles.shopGold}>Gold {gold}</Text></View>
       <ScrollView contentContainerStyle={styles.shopDetailContent} showsVerticalScrollIndicator={false}>
         <View style={[styles.shopDetailIcon, { backgroundColor: rarityColors[detailItem.rarity] || palette.rarityCommon }]}><Text selectable style={styles.shopDetailGear}>{detailItem.gear}</Text></View>
         <Text selectable style={styles.shopDetailName}>{detailItem.name}</Text><Text selectable style={[styles.shopDetailRarity, { color: rarityColors[detailItem.rarity] || palette.rarityCommon }]}>{detailItem.rarity}</Text>
@@ -61,7 +62,7 @@ export function SellInventoryScreen({ onBack, onCharacterUpdated }) {
   }
 
   return <SafeAreaView edges={['top']} style={styles.shopSafeArea}><View style={styles.sellPage}>
-    <View style={styles.shopDetailTop}><Pressable accessibilityRole="button" onPress={onBack} style={styles.shopBack}><Text selectable style={styles.shopBackText}>Back</Text></Pressable><Text selectable style={styles.shopGold}>Gold {gold}</Text></View>
+    <View style={styles.shopDetailTop}><BackButton onPress={onBack} /><Text selectable style={styles.shopGold}>Gold {gold}</Text></View>
     <Text selectable style={styles.successTitle}>Sell gear</Text><Text selectable style={styles.sellHint}>Tap to select. Hold an item for details.</Text>
     {isLoading ? <View style={styles.shopLoading}><ActivityIndicator color={palette.red} size="large" /></View> : error ? <View style={styles.shopContent}><Text selectable style={styles.error}>{error}</Text><Pressable accessibilityRole="button" onPress={loadInventory}><Text selectable style={styles.retryText}>Retry</Text></Pressable></View> : <ScrollView style={styles.inventoryScroll} contentContainerStyle={styles.sellGrid} showsVerticalScrollIndicator={false}>{items.map((item) => {
       const selected = selectedIds.includes(item.id);

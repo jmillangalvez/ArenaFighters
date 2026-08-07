@@ -8,6 +8,8 @@ import { simulateBattle } from '../services/battle-engine.js';
 const router = Router();
 const DAILY_BATTLE_LIMIT = 3;
 const MATCH_CANDIDATE_LIMIT = 50;
+// Temporary development switch. Disable this when daily battle limits return.
+const UNLIMITED_BATTLES_FOR_TESTING = true;
 
 function getTimeZone(timeZone) {
   const candidate = typeof timeZone === 'string' ? timeZone : 'UTC';
@@ -36,6 +38,9 @@ function getBattleResetKey(timeZone, now = new Date()) {
 function getBattleAllowance(userId, requestedTimeZone) {
   const timeZone = getTimeZone(requestedTimeZone);
   const resetKey = getBattleResetKey(timeZone);
+  if (UNLIMITED_BATTLES_FOR_TESTING) {
+    return { limit: DAILY_BATTLE_LIMIT, used: 0, remaining: DAILY_BATTLE_LIMIT, resetTime: '12:00 PM', timeZone, unlimited: true };
+  }
   const usage = db.prepare('SELECT reset_key, battles_used FROM character_battle_allowances WHERE user_id = ?').get(userId);
   const used = usage?.reset_key === resetKey ? Math.min(usage.battles_used, DAILY_BATTLE_LIMIT) : 0;
   return { limit: DAILY_BATTLE_LIMIT, used, remaining: DAILY_BATTLE_LIMIT - used, resetTime: '12:00 PM', timeZone };
@@ -52,6 +57,7 @@ function getHistoryLimit(value) {
 
 function consumeBattle(userId, requestedTimeZone) {
   const allowance = getBattleAllowance(userId, requestedTimeZone);
+  if (allowance.unlimited) return { allowance };
   if (allowance.remaining < 1) return { error: 'Your daily battles are used. Come back after 12:00 PM.', allowance };
 
   const nextAllowance = { ...allowance, used: allowance.used + 1, remaining: allowance.remaining - 1 };
@@ -148,6 +154,9 @@ router.post('/matchmaking/start', authMiddleware, (req, res) => {
   if (!player) return res.status(404).json({ error: 'Create your character before starting a battle.' });
   const createBattle = db.transaction(() => {
     const timeZone = getTimeZone(req.body?.timeZone);
+    if (UNLIMITED_BATTLES_FOR_TESTING) {
+      db.prepare('DELETE FROM character_daily_opponents WHERE user_id = ?').run(req.userId);
+    }
     const opponent = findMatchmadeOpponent(player, timeZone);
     if (!opponent) return { error: 'No eligible opponents are available right now.', status: 503 };
     const consumption = consumeBattle(req.userId, req.body?.timeZone);
@@ -172,8 +181,10 @@ router.post('/matchmaking/start', authMiddleware, (req, res) => {
       opponent.character.fighter_class,
       opponent.character.level,
     );
-    db.prepare('DELETE FROM character_daily_opponents WHERE user_id = ? AND reset_key <> ?').run(req.userId, getBattleResetKey(timeZone));
-    db.prepare('INSERT INTO character_daily_opponents (user_id, reset_key, opponent_character_id) VALUES (?, ?, ?)').run(req.userId, getBattleResetKey(timeZone), opponent.character.id);
+    if (!UNLIMITED_BATTLES_FOR_TESTING) {
+      db.prepare('DELETE FROM character_daily_opponents WHERE user_id = ? AND reset_key <> ?').run(req.userId, getBattleResetKey(timeZone));
+      db.prepare('INSERT INTO character_daily_opponents (user_id, reset_key, opponent_character_id) VALUES (?, ?, ?)').run(req.userId, getBattleResetKey(timeZone), opponent.character.id);
+    }
     return { battleId, battle, opponent, battleAllowance: consumption.allowance, summary };
   });
   const result = createBattle();

@@ -1,18 +1,17 @@
 import { Pressable, Text, View } from 'react-native';
 import { rarityColors } from '../../constants/game';
-import { styles } from '../../styles/appStyles';
-import { palette } from '../../theme/palette';
-
-function titleCase(value) {
-  return value ? `${value.charAt(0).toUpperCase()}${value.slice(1)}` : '';
-}
+import { useTranslation } from '../../i18n/i18n';
+import { getItemName } from '../../i18n/game-content';
+import { useTheme } from '../../theme/theme-provider';
 
 export function ItemPreview({ disabled = false, item, locked = false, masked = false, onPress, trailingText }) {
+  const { t } = useTranslation();
+  const { colors, styles } = useTheme();
   const content = <>
-    <View style={[styles.shopListRaritySlot, { backgroundColor: rarityColors[item.rarity] || palette.rarityCommon }]} />
+    <View style={[styles.shopListRaritySlot, { backgroundColor: rarityColors[item.rarity] || colors.rarityCommon }]} />
     <View style={styles.shopListInfo}>
-      <Text selectable numberOfLines={1} style={styles.shopListName}>{item.name}</Text>
-      <Text selectable style={styles.shopListMeta}>{titleCase(item.fighter_class)} · {titleCase(item.gear)}</Text>
+      <Text selectable numberOfLines={1} style={styles.shopListName}>{getItemName(item, t)}</Text>
+      <Text selectable style={styles.shopListMeta}>{t(`class.${item.fighter_class}`)} · {t(`gear.${item.gear}`)}</Text>
     </View>
     {trailingText ? <Text selectable style={styles.shopListPrice}>{trailingText}</Text> : null}
     {masked ? <View pointerEvents="none" style={styles.itemPreviewMask} /> : null}
