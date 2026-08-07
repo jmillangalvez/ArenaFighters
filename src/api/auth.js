@@ -107,6 +107,11 @@ export const authApi = {
     if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
     return post(`/api/battles/results/${encodeURIComponent(battleId)}/viewed`, {}, { Authorization: `Bearer ${token}` });
   },
+  getBattleHistory: async () => {
+    const token = await SecureStore.getItemAsync(TOKEN_KEY);
+    if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
+    return get('/api/battles/history?limit=50', { Authorization: `Bearer ${token}` });
+  },
   createCharacter: async (name, fighterClass) => {
     const token = await SecureStore.getItemAsync(TOKEN_KEY);
     if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
@@ -136,6 +141,11 @@ export const authApi = {
     const token = await SecureStore.getItemAsync(TOKEN_KEY);
     if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
     return post('/api/shop/inventory/sell', { itemIds }, { Authorization: `Bearer ${token}` });
+  },
+  getShopHistory: async (shopType = 'regular') => {
+    const token = await SecureStore.getItemAsync(TOKEN_KEY);
+    if (!token) throw new ApiError('Your session has expired. Please sign in again.', 401);
+    return get(`/api/shop/history?shopType=${encodeURIComponent(shopType)}&limit=50`, { Authorization: `Bearer ${token}` });
   },
   restoreSession: async () => {
     const token = await SecureStore.getItemAsync(TOKEN_KEY);

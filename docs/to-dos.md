@@ -10,9 +10,13 @@ Power = HP + Strength
 
 Before matchmaking is considered final, define and test a complete power formula that accounts for all relevant combat factors, including Speed, Agility, Mana, Intelligence, skills, cooldowns, equipped-item effects, and class differences. The goal is a match that feels fair in actual battle results, not only on a numerical score.
 
-## Battle history
+## Historical battle replay
 
-Store and present player-facing battle history, including wins, losses, draws, opponents, rewards, and the ability to revisit an action replay. This is intentionally separate from the persisted-result recovery delivered in Epic 3.
+Battle history now stores and presents outcomes, opponents, dates, and rewards. Add the ability to reopen a historical battle and replay its saved action timeline from the Account section.
+
+## Production backend infrastructure
+
+Before production launch, move the MVP's server-hosted SQLite persistence to infrastructure designed for deployment scale. Define managed database hosting, automated migrations, encrypted backups, recovery testing, connection and concurrency limits, rate limiting, structured logging, monitoring, and a safe path to horizontal API scaling.
 
 ## Shop rarity probabilities by level
 

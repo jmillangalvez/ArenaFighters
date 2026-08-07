@@ -19,4 +19,4 @@ Each accepted match is settled safely on the backend before playback. Players th
 
 ## Notes
 
-- Loot drops and player-facing win/loss history are intentionally deferred.
+- Player-facing outcome history is delivered in Epic 6. Reopening a historical action replay and battle loot drops remain deferred.

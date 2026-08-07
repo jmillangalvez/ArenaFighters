@@ -54,8 +54,11 @@ _Completed Regular Shop MVP scope. Online Shop deferred._
 
 ## Epic 6: Backend & Multiplayer
 
-1. Evolve persistent storage for battle, shop, and multiplayer data
-2. Add battle and shop API endpoints
-3. Random opponent assignment logic
-4. Battle result sync and persistence
-5. Daily reset logic for battle limit
+_Completed MVP backend and asynchronous online-play scope._
+
+1. Persist authoritative player, character, battle, inventory, and shop data
+2. Expose authenticated battle, shop, and history APIs
+3. Match players against eligible offline character snapshots
+4. Settle and recover one-sided battle results safely
+5. Persist daily battle limits and same-day opponent exclusion
+6. Display battle and Regular/Online shop history in Account

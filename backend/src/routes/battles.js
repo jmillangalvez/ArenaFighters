@@ -41,6 +41,15 @@ function getBattleAllowance(userId, requestedTimeZone) {
   return { limit: DAILY_BATTLE_LIMIT, used, remaining: DAILY_BATTLE_LIMIT - used, resetTime: '12:00 PM', timeZone };
 }
 
+function parseJson(value, fallback = {}) {
+  try { return value ? JSON.parse(value) : fallback; } catch { return fallback; }
+}
+
+function getHistoryLimit(value) {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) ? Math.max(1, Math.min(parsed, 100)) : 50;
+}
+
 function consumeBattle(userId, requestedTimeZone) {
   const allowance = getBattleAllowance(userId, requestedTimeZone);
   if (allowance.remaining < 1) return { error: 'Your daily battles are used. Come back after 12:00 PM.', allowance };
@@ -149,9 +158,20 @@ router.post('/matchmaking/start', authMiddleware, (req, res) => {
     const summary = { winner: battle.winner, ...reward };
     const battleId = uuidv4();
     db.prepare(`
-      INSERT INTO battle_results (id, user_id, battle_json, summary_json, resolved_at)
-      VALUES (?, ?, ?, ?, datetime('now'))
-    `).run(battleId, req.userId, JSON.stringify(battle), JSON.stringify(summary));
+      INSERT INTO battle_results (
+        id, user_id, battle_json, summary_json, resolved_at,
+        opponent_character_id, opponent_name, opponent_class, opponent_level
+      ) VALUES (?, ?, ?, ?, datetime('now'), ?, ?, ?, ?)
+    `).run(
+      battleId,
+      req.userId,
+      JSON.stringify(battle),
+      JSON.stringify(summary),
+      opponent.character.id,
+      opponent.character.name,
+      opponent.character.fighter_class,
+      opponent.character.level,
+    );
     db.prepare('DELETE FROM character_daily_opponents WHERE user_id = ? AND reset_key <> ?').run(req.userId, getBattleResetKey(timeZone));
     db.prepare('INSERT INTO character_daily_opponents (user_id, reset_key, opponent_character_id) VALUES (?, ?, ?)').run(req.userId, getBattleResetKey(timeZone), opponent.character.id);
     return { battleId, battle, opponent, battleAllowance: consumption.allowance, summary };
@@ -190,6 +210,35 @@ router.get('/pending-summary', authMiddleware, (req, res) => {
   `).get(req.userId);
   if (!result) return res.json({ summary: null });
   return res.json({ battleId: result.id, summary: JSON.parse(result.summary_json) });
+});
+
+router.get('/history', authMiddleware, (req, res) => {
+  const limit = getHistoryLimit(req.query.limit);
+  const rows = db.prepare(`
+    SELECT id, summary_json, opponent_character_id, opponent_name, opponent_class,
+      opponent_level, resolved_at, created_at
+    FROM battle_results
+    WHERE user_id = ? AND summary_json IS NOT NULL
+    ORDER BY COALESCE(resolved_at, created_at) DESC, created_at DESC
+    LIMIT ?
+  `).all(req.userId, limit);
+  const battles = rows.map((row) => {
+    const summary = parseJson(row.summary_json);
+    return {
+      id: row.id,
+      outcome: summary.winner === 'player' ? 'victory' : summary.winner === 'opponent' ? 'defeat' : 'draw',
+      opponent: {
+        id: row.opponent_character_id,
+        name: row.opponent_name || 'Opponent',
+        fighterClass: row.opponent_class,
+        level: row.opponent_level,
+      },
+      experienceAwarded: summary.experienceAwarded ?? 0,
+      goldAwarded: summary.goldAwarded ?? 0,
+      createdAt: row.resolved_at || row.created_at,
+    };
+  });
+  return res.json({ battles });
 });
 
 router.post('/results/:battleId/viewed', authMiddleware, (req, res) => {

@@ -6,6 +6,7 @@ import { BlurView } from 'expo-blur';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { authApi } from '../api/auth';
+import { AccountHistory } from '../components/account/account-history';
 import { ItemPreview } from '../components/items/item-preview';
 import { fighterClasses, equipmentSlots } from '../constants/game';
 import { styles } from '../styles/appStyles';
@@ -490,6 +491,7 @@ function AccountSettingsScreen({ user, character, onSignedOut }) {
           </View>
           {error ? <Text selectable style={styles.error}>{error}</Text> : null}
         </View>
+        <AccountHistory />
         <Pressable accessibilityRole="button" disabled={isSigningOut} onPress={signOut} style={({ pressed }) => [styles.settingsSignOutButton, (pressed || isSigningOut) && styles.buttonPressed]}>
           {isSigningOut ? <ActivityIndicator color={palette.white} /> : <Text style={styles.settingsSignOutText}>Sign out</Text>}
         </Pressable>

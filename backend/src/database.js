@@ -152,6 +152,14 @@ db.exec(`
 
 const battleResultColumns = db.prepare('PRAGMA table_info(battle_results)').all().map(({ name }) => name);
 if (!battleResultColumns.includes('viewed_at')) db.exec('ALTER TABLE battle_results ADD COLUMN viewed_at TEXT');
+if (!battleResultColumns.includes('opponent_character_id')) db.exec('ALTER TABLE battle_results ADD COLUMN opponent_character_id TEXT');
+if (!battleResultColumns.includes('opponent_name')) db.exec('ALTER TABLE battle_results ADD COLUMN opponent_name TEXT');
+if (!battleResultColumns.includes('opponent_class')) db.exec('ALTER TABLE battle_results ADD COLUMN opponent_class TEXT');
+if (!battleResultColumns.includes('opponent_level')) db.exec('ALTER TABLE battle_results ADD COLUMN opponent_level INTEGER');
+db.exec(`
+  CREATE INDEX IF NOT EXISTS battle_results_user_history_idx
+  ON battle_results(user_id, resolved_at DESC, created_at DESC)
+`);
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS character_battle_allowances (
@@ -201,6 +209,38 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS character_shop_offers_lookup_idx
   ON character_shop_offers(user_id, reset_key, sold_at);
+
+  CREATE TABLE IF NOT EXISTS shop_transactions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    character_id TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    item_name TEXT NOT NULL,
+    item_class TEXT NOT NULL,
+    item_gear TEXT NOT NULL,
+    item_rarity TEXT NOT NULL,
+    shop_type TEXT NOT NULL CHECK(shop_type IN ('regular', 'online')),
+    action TEXT NOT NULL CHECK(action IN ('buy', 'sell')),
+    gold_amount INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (character_id) REFERENCES characters(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS shop_transactions_user_history_idx
+  ON shop_transactions(user_id, shop_type, created_at DESC);
+`);
+db.exec(`
+  INSERT OR IGNORE INTO shop_transactions (
+    id, user_id, character_id, item_id, item_name, item_class, item_gear,
+    item_rarity, shop_type, action, gold_amount, created_at
+  )
+  SELECT 'legacy-buy-' || offers.id, offers.user_id, characters.id, items.id,
+    items.name, items.fighter_class, items.gear, items.rarity,
+    'regular', 'buy', offers.price, offers.sold_at
+  FROM character_shop_offers offers
+  JOIN characters ON characters.user_id = offers.user_id
+  JOIN items ON items.id = offers.item_id
+  WHERE offers.sold_at IS NOT NULL
 `);
 
 const skillSlotMigrationId = '2026-08-01-replace-secondary-with-skill';

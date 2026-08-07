@@ -61,6 +61,11 @@ function parseAttributes(attributes) {
   try { return JSON.parse(attributes || '{}'); } catch { return {}; }
 }
 
+function getHistoryLimit(value) {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) ? Math.max(1, Math.min(parsed, 100)) : 50;
+}
+
 function getOffers(userId, character, timeZone) {
   const resetKey = getResetKey(timeZone);
   ensureCatalog(character.fighter_class);
@@ -95,14 +100,21 @@ router.post('/regular/:offerId/buy', authMiddleware, (req, res) => {
   if (!character) return res.status(404).json({ error: 'Create your character before buying an item.' });
   const resetKey = getResetKey(getTimeZone(req.body?.timeZone));
   const purchase = db.transaction(() => {
-    const offer = db.prepare(`SELECT o.id, o.item_id, o.price, o.sold_at FROM character_shop_offers o JOIN items i ON i.id = o.item_id WHERE o.id = ? AND o.user_id = ? AND o.reset_key = ? AND i.fighter_class = ?`).get(req.params.offerId, req.userId, resetKey, character.fighter_class);
+    const offer = db.prepare(`SELECT o.id, o.item_id, o.price, o.sold_at, i.name, i.fighter_class, i.gear, i.rarity FROM character_shop_offers o JOIN items i ON i.id = o.item_id WHERE o.id = ? AND o.user_id = ? AND o.reset_key = ? AND i.fighter_class = ?`).get(req.params.offerId, req.userId, resetKey, character.fighter_class);
     if (!offer) return { error: 'This shop item is no longer available.', status: 404 };
     if (offer.sold_at) return { error: 'This item has already been sold.', status: 409 };
     if (character.gold < offer.price) return { error: 'You do not have enough gold for this item.', status: 400 };
+    if (db.prepare('SELECT 1 FROM character_inventory WHERE character_id = ? AND item_id = ?').get(character.id, offer.item_id)) return { error: 'You already own this item.', status: 409 };
     const sold = db.prepare("UPDATE character_shop_offers SET sold_at = datetime('now') WHERE id = ? AND sold_at IS NULL").run(offer.id);
     if (!sold.changes) return { error: 'This item has already been sold.', status: 409 };
     db.prepare('UPDATE characters SET gold = gold - ? WHERE id = ?').run(offer.price, character.id);
     db.prepare('INSERT OR IGNORE INTO character_inventory (character_id, item_id) VALUES (?, ?)').run(character.id, offer.item_id);
+    db.prepare(`
+      INSERT INTO shop_transactions (
+        id, user_id, character_id, item_id, item_name, item_class, item_gear,
+        item_rarity, shop_type, action, gold_amount
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'regular', 'buy', ?)
+    `).run(uuidv4(), req.userId, character.id, offer.item_id, offer.name, offer.fighter_class, offer.gear, offer.rarity, offer.price);
     return { character: findCharacterByUserId(req.userId), offerId: offer.id };
   })();
   if (purchase.error) return res.status(purchase.status).json({ error: purchase.error });
@@ -129,16 +141,48 @@ router.post('/inventory/sell', authMiddleware, (req, res) => {
   if (!itemIds.length) return res.status(400).json({ error: 'Select at least one item to sell.' });
   const sale = db.transaction(() => {
     const placeholders = itemIds.map(() => '?').join(',');
-    const items = db.prepare(`SELECT i.id, i.price, i.rarity, EXISTS(SELECT 1 FROM character_equipment e WHERE e.character_id = ci.character_id AND e.item_id = ci.item_id) AS equipped FROM character_inventory ci JOIN items i ON i.id = ci.item_id WHERE ci.character_id = ? AND i.id IN (${placeholders})`).all(character.id, ...itemIds);
+    const items = db.prepare(`SELECT i.id, i.name, i.fighter_class, i.gear, i.price, i.rarity, EXISTS(SELECT 1 FROM character_equipment e WHERE e.character_id = ci.character_id AND e.item_id = ci.item_id) AS equipped FROM character_inventory ci JOIN items i ON i.id = ci.item_id WHERE ci.character_id = ? AND i.id IN (${placeholders})`).all(character.id, ...itemIds);
     if (items.length !== itemIds.length || items.some((item) => !['Common', 'Rare', 'Epic'].includes(item.rarity))) return { error: 'Only Common, Rare, and Epic gear can be sold here.', status: 400 };
     if (items.some((item) => item.equipped)) return { error: 'Unequip gear before selling it.', status: 400 };
     const goldEarned = items.reduce((total, item) => total + item.price, 0);
     db.prepare(`DELETE FROM character_inventory WHERE character_id = ? AND item_id IN (${placeholders})`).run(character.id, ...itemIds);
     db.prepare('UPDATE characters SET gold = gold + ? WHERE id = ?').run(goldEarned, character.id);
+    const insertTransaction = db.prepare(`
+      INSERT INTO shop_transactions (
+        id, user_id, character_id, item_id, item_name, item_class, item_gear,
+        item_rarity, shop_type, action, gold_amount
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'regular', 'sell', ?)
+    `);
+    items.forEach((item) => insertTransaction.run(uuidv4(), req.userId, character.id, item.id, item.name, item.fighter_class, item.gear, item.rarity, item.price));
     return { character: findCharacterByUserId(req.userId), soldItemIds: itemIds, goldEarned };
   })();
   if (sale.error) return res.status(sale.status).json({ error: sale.error });
   return res.json(sale);
+});
+
+router.get('/history', authMiddleware, (req, res) => {
+  const shopType = req.query.shopType === 'online' ? 'online' : 'regular';
+  const limit = getHistoryLimit(req.query.limit);
+  const transactions = db.prepare(`
+    SELECT id, item_id, item_name, item_class, item_gear, item_rarity,
+      shop_type, action, gold_amount, created_at
+    FROM shop_transactions
+    WHERE user_id = ? AND shop_type = ?
+    ORDER BY created_at DESC
+    LIMIT ?
+  `).all(req.userId, shopType, limit).map((transaction) => ({
+    id: transaction.id,
+    itemId: transaction.item_id,
+    itemName: transaction.item_name,
+    itemClass: transaction.item_class,
+    itemGear: transaction.item_gear,
+    itemRarity: transaction.item_rarity,
+    shopType: transaction.shop_type,
+    action: transaction.action,
+    goldAmount: transaction.gold_amount,
+    createdAt: transaction.created_at,
+  }));
+  return res.json({ shopType, transactions });
 });
 
 export default router;
