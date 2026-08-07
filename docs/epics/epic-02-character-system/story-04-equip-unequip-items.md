@@ -9,12 +9,13 @@ Players can select a profile equipment slot, review the current item, and choose
 - Tapping Weapon, Skill, Armor, or Accessory opens that slot's item-selection screen.
 - The selection screen shows only inventory items owned by the authenticated player's character.
 - It filters items by the selected gear slot and the character's class. Items from other classes remain owned but are not shown.
-- Each non-Skill item displays its name, class, gear type, rarity, and base-stat bonuses.
-- Skills display their mana cost, cooldown, and effect text instead of base-stat bonuses. Equipping a Skill does not change the character's displayed stats.
+- Item rows use the shared horizontal preview with a rarity-coloured icon area, name, class, gear type, and fixed gold value.
+- Tapping an item opens the shared details screen, where non-Skill stat bonuses or Skill mana cost, cooldown, and effect are displayed.
+- Equipping a Skill does not change the character's displayed stats.
 - The current equipped item is fixed at the top of the selection screen and excluded from the scrollable alternatives list.
-- Tapping an alternative marks it with a red selection border but does not immediately change equipment.
-- The bottom action is disabled until an alternative is selected. It then reads `Equip Weapon`, `Equip Skill`, `Equip Armor`, or `Equip Accessory` for the selected slot.
-- Confirming the action equips the selected item and returns to the profile with the slot and effective stats updated.
+- Tapping the current equipped item opens a read-only details view.
+- Tapping an alternative opens its details view with an `Equip Weapon`, `Equip Skill`, `Equip Armor`, or `Equip Accessory` action for the selected slot.
+- Confirming the details-screen action equips the item and returns to the selection flow with the current item updated.
 - Equipping replaces the previously equipped item in that slot without removing it from inventory.
 - Players cannot unequip an item through this screen.
 - The backend validates ownership, slot type, and class compatibility. A player cannot equip another player's or an incompatible item.

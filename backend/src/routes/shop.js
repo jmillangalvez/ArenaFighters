@@ -9,7 +9,9 @@ const rarities = ['Common', 'Rare', 'Epic'];
 const classNames = { warrior: 'Warrior', assassin: 'Assassin', mage: 'Mage', archer: 'Archer' };
 const gearCycle = ['weapon', 'skill', 'armor', 'accessory'];
 const rarityPrices = { Common: 15, Rare: 35, Epic: 75 };
-const rarityCounts = { Common: 6, Rare: 4, Epic: 2 };
+const catalogRarityCounts = { Common: 6, Rare: 4, Epic: 2 };
+const dailyRarityCounts = { Common: 3, Rare: 2, Epic: 1 };
+const stockVersion = '3';
 
 function getTimeZone(timeZone) {
   const candidate = typeof timeZone === 'string' ? timeZone : 'UTC';
@@ -21,7 +23,7 @@ function getResetKey(timeZone, now = new Date()) {
     .formatToParts(now).filter(({ type }) => type !== 'literal').map(({ type, value }) => [type, value]));
   const date = new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day)));
   if (Number(parts.hour) < 12) date.setUTCDate(date.getUTCDate() - 1);
-  return date.toISOString().slice(0, 10);
+  return `${date.toISOString().slice(0, 10)}-v${stockVersion}`;
 }
 
 function attributesFor(rarity, gear, index) {
@@ -40,7 +42,7 @@ function ensureCatalog(fighterClass) {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   rarities.forEach((rarity) => {
-    for (let index = 1; index <= rarityCounts[rarity]; index += 1) {
+    for (let index = 1; index <= catalogRarityCounts[rarity]; index += 1) {
       const gear = gearCycle[(index - 1) % gearCycle.length];
       const names = {
         weapon: `${rarity} ${className} Weapon ${index}`,
@@ -64,9 +66,13 @@ function getOffers(userId, character, timeZone) {
   ensureCatalog(character.fighter_class);
   const existing = db.prepare('SELECT id FROM character_shop_offers WHERE user_id = ? AND reset_key = ? LIMIT 1').get(userId, resetKey);
   if (!existing) {
-    const catalog = db.prepare('SELECT id, price FROM items WHERE fighter_class = ? AND id LIKE ?').all(character.fighter_class, `shop-${character.fighter_class}-%`);
+    const catalog = db.prepare('SELECT id, price, rarity FROM items WHERE fighter_class = ? AND id LIKE ?').all(character.fighter_class, `shop-${character.fighter_class}-%`);
+    const dailyStock = rarities.flatMap((rarity) => catalog
+      .filter((item) => item.rarity === rarity)
+      .sort(() => Math.random() - 0.5)
+      .slice(0, dailyRarityCounts[rarity]));
     const insert = db.prepare('INSERT INTO character_shop_offers (id, user_id, reset_key, item_id, price) VALUES (?, ?, ?, ?, ?)');
-    db.transaction(() => catalog.sort(() => Math.random() - 0.5).forEach((item) => insert.run(uuidv4(), userId, resetKey, item.id, item.price)))();
+    db.transaction(() => dailyStock.forEach((item) => insert.run(uuidv4(), userId, resetKey, item.id, item.price)))();
   }
   const offers = db.prepare(`
     SELECT o.id AS offer_id, o.price AS offer_price, o.sold_at, i.id, i.name, i.fighter_class, i.gear, i.rarity,
@@ -112,7 +118,7 @@ router.get('/inventory', authMiddleware, (req, res) => {
     FROM character_inventory ci JOIN items i ON i.id = ci.item_id
     WHERE ci.character_id = ?
     ORDER BY CASE i.rarity WHEN 'Common' THEN 1 WHEN 'Rare' THEN 2 WHEN 'Epic' THEN 3 WHEN 'Legendary' THEN 4 ELSE 5 END, i.name
-  `).all(character.id).map((item) => ({ ...item, attributes: parseAttributes(item.attributes), equipped: Boolean(item.equipped), sellPrice: Math.max(1, Math.floor(item.price / 2)), canSell: ['Common', 'Rare', 'Epic'].includes(item.rarity) && !item.equipped }));
+  `).all(character.id).map((item) => ({ ...item, attributes: parseAttributes(item.attributes), equipped: Boolean(item.equipped), sellPrice: item.price, canSell: ['Common', 'Rare', 'Epic'].includes(item.rarity) && !item.equipped }));
   return res.json({ character, items });
 });
 
@@ -126,7 +132,7 @@ router.post('/inventory/sell', authMiddleware, (req, res) => {
     const items = db.prepare(`SELECT i.id, i.price, i.rarity, EXISTS(SELECT 1 FROM character_equipment e WHERE e.character_id = ci.character_id AND e.item_id = ci.item_id) AS equipped FROM character_inventory ci JOIN items i ON i.id = ci.item_id WHERE ci.character_id = ? AND i.id IN (${placeholders})`).all(character.id, ...itemIds);
     if (items.length !== itemIds.length || items.some((item) => !['Common', 'Rare', 'Epic'].includes(item.rarity))) return { error: 'Only Common, Rare, and Epic gear can be sold here.', status: 400 };
     if (items.some((item) => item.equipped)) return { error: 'Unequip gear before selling it.', status: 400 };
-    const goldEarned = items.reduce((total, item) => total + Math.max(1, Math.floor(item.price / 2)), 0);
+    const goldEarned = items.reduce((total, item) => total + item.price, 0);
     db.prepare(`DELETE FROM character_inventory WHERE character_id = ? AND item_id IN (${placeholders})`).run(character.id, ...itemIds);
     db.prepare('UPDATE characters SET gold = gold + ? WHERE id = ?').run(goldEarned, character.id);
     return { character: findCharacterByUserId(req.userId), soldItemIds: itemIds, goldEarned };

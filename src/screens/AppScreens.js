@@ -6,6 +6,7 @@ import { BlurView } from 'expo-blur';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { authApi } from '../api/auth';
+import { ItemPreview } from '../components/items/item-preview';
 import { fighterClasses, equipmentSlots } from '../constants/game';
 import { styles } from '../styles/appStyles';
 import { palette } from '../theme/palette';
@@ -413,31 +414,24 @@ function BattleSummaryScreen({ summary, onContinue }) {
   </View></SafeAreaView>;
 }
 
-function InventoryItemDetails({ item }) {
-  return <>{item.gear === 'skill' ? <><Text selectable style={styles.inventorySkillMeta}>Mana {item.mana_cost} {'\u00B7'} Cooldown {item.cooldown}</Text><Text selectable style={styles.inventoryEffect}>{item.effect}</Text></> : formatItemBonuses(item.attributes) ? <Text selectable style={styles.inventoryBonuses}>{formatItemBonuses(item.attributes)}</Text> : null}</>;
-}
-
-function EquipmentSelectionScreen({ gear, onBack }) {
-  const [items, setItems] = useState([]); const [equippedItem, setEquippedItem] = useState(null); const [selectedItemId, setSelectedItemId] = useState(null); const [error, setError] = useState(''); const [isLoading, setIsLoading] = useState(true); const [isSubmitting, setIsSubmitting] = useState(false);
-  async function loadItems() { setError(''); setIsLoading(true); try { const result = await authApi.getCompatibleInventory(gear); setItems(result.items); setEquippedItem(result.equippedItem); setSelectedItemId(null); } catch (loadError) { setError(loadError.message || 'Unable to load your inventory.'); } finally { setIsLoading(false); } }
+function EquipmentSelectionScreen({ gear, onBack, onViewItem }) {
+  const [items, setItems] = useState([]); const [equippedItem, setEquippedItem] = useState(null); const [error, setError] = useState(''); const [isLoading, setIsLoading] = useState(true);
+  async function loadItems() { setError(''); setIsLoading(true); try { const result = await authApi.getCompatibleInventory(gear); setItems(result.items); setEquippedItem(result.equippedItem); } catch (loadError) { setError(loadError.message || 'Unable to load your inventory.'); } finally { setIsLoading(false); } }
   useEffect(() => { loadItems(); }, [gear]);
   const title = gear.charAt(0).toUpperCase() + gear.slice(1);
   const alternatives = items.filter((item) => item.id !== equippedItem?.id);
-  const selectedItem = alternatives.find((item) => item.id === selectedItemId);
-  async function equipSelectedItem() { if (!selectedItem) return; setError(''); setIsSubmitting(true); try { await authApi.setEquipment(gear, selectedItem.id); onBack(); } catch (equipError) { setError(equipError.message || 'Unable to equip that item.'); } finally { setIsSubmitting(false); } }
 
   return <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}><View style={styles.selectionContent}>
     <View style={styles.selectionHeader}><Pressable accessibilityRole="button" onPress={onBack}><Text style={styles.backButtonText}>Back</Text></Pressable><Text style={styles.pageTitle}>{title}</Text></View>
     {isLoading ? <View style={styles.selectionLoading}><ActivityIndicator color={palette.red} size="large" /></View> : <>
-      <View style={styles.currentEquipment}><Text style={styles.currentEquipmentLabel}>EQUIPPED</Text>{equippedItem ? <><Text selectable style={styles.inventoryName}>{equippedItem.name}</Text><Text selectable style={styles.inventoryMeta}>{equippedItem.fighter_class} {'\u00B7'} {equippedItem.rarity}</Text><InventoryItemDetails item={equippedItem} /></> : <Text selectable style={styles.inventoryEffect}>No {title.toLowerCase()} equipped yet.</Text>}</View>
+      <View style={styles.currentEquipment}><Text style={styles.currentEquipmentLabel}>EQUIPPED</Text>{equippedItem ? <ItemPreview item={equippedItem} onPress={() => onViewItem(equippedItem, { readOnly: true })} trailingText={`${equippedItem.price ?? 0} G`} /> : <Text selectable style={styles.inventoryEffect}>No {title.toLowerCase()} equipped yet.</Text>}</View>
       <View style={styles.selectionDivider} />
       <ScrollView style={styles.inventoryScroll} contentContainerStyle={styles.inventoryList}>
-        {alternatives.map((item) => <Pressable accessibilityRole="button" accessibilityState={{ selected: selectedItemId === item.id }} disabled={isSubmitting} key={item.id} onPress={() => setSelectedItemId(item.id)} style={({ pressed }) => [styles.inventoryItem, selectedItemId === item.id && styles.inventoryItemSelected, pressed && styles.buttonPressed]}><Text selectable style={styles.inventoryName}>{item.name}</Text><Text selectable style={styles.inventoryMeta}>{item.fighter_class} {'\u00B7'} {item.rarity}</Text><InventoryItemDetails item={item} /></Pressable>)}
+        {alternatives.map((item) => <ItemPreview item={item} key={item.id} onPress={() => onViewItem(item)} trailingText={`${item.price ?? 0} G`} />)}
         {!alternatives.length ? <Text selectable style={styles.successText}>No alternative {gear} items yet.</Text> : null}
       </ScrollView>
     </>}
     {error ? <View style={styles.selectionError}><Text selectable style={styles.error}>{error}</Text><Pressable accessibilityRole="button" onPress={loadItems}><Text style={styles.retryText}>Retry</Text></Pressable></View> : null}
-    <Pressable accessibilityRole="button" disabled={isLoading || isSubmitting || !selectedItem} onPress={equipSelectedItem} style={({ pressed }) => [styles.unequipButton, (!selectedItem || pressed || isLoading || isSubmitting) && styles.buttonPressed]}>{isSubmitting ? <ActivityIndicator color={palette.white} /> : <Text style={styles.unequipText}>Equip {title}</Text>}</Pressable>
   </View></SafeAreaView>;
 }
 

@@ -44,9 +44,13 @@ _Completed scope_
 
 ## Epic 5: Shop & Inventory
 
-1. Shop UI listing items by category (weapons, skills, armor, accessories)
-2. Purchase item with gold
-3. Inventory screen - view all owned items
+_Completed Regular Shop MVP scope. Online Shop deferred._
+
+1. Navigate to the Shop and switch between shop and trade modes
+2. Receive six class-compatible Regular Shop offers each day
+3. Browse consistent item previews and shared item details
+4. Purchase Regular Shop items with gold
+5. View owned inventory and sell eligible items
 
 ## Epic 6: Backend & Multiplayer
 

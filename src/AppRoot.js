@@ -6,7 +6,7 @@ import { ArenaHomeScreen } from './screens/ArenaHomeScreen';
 import { BattleScreen } from './screens/BattleScreen';
 import { MainTabPlaceholderScreen } from './screens/MainTabPlaceholderScreen';
 import { ShopScreen } from './screens/ShopScreen';
-import { SellInventoryScreen } from './screens/SellInventoryScreen';
+import { ItemDetailsScreen } from './screens/ItemDetailsScreen';
 import { BottomNavigation } from './components/navigation/BottomNavigation';
 import {
   AccountSettingsScreen,
@@ -25,12 +25,13 @@ export function AppRoot() {
   const [session, setSession] = useState(null);
   const [restoreError, setRestoreError] = useState('');
   const [activeTab, setActiveTab] = useState('home');
+  const [shopTradeMode, setShopTradeMode] = useState('buy');
   const [selectedEquipmentSlot, setSelectedEquipmentSlot] = useState(null);
+  const [selectedItemDetails, setSelectedItemDetails] = useState(null);
   const [showBattle, setShowBattle] = useState(false);
   const [battleSummary, setBattleSummary] = useState(null);
   const [battleAllowance, setBattleAllowance] = useState(null);
   const [isCheckingPendingBattle, setIsCheckingPendingBattle] = useState(true);
-  const [showSellInventory, setShowSellInventory] = useState(false);
 
   useEffect(() => {
     authApi.restoreSession()
@@ -64,8 +65,8 @@ export function AppRoot() {
   if (battleSummary) return <BattleSummaryScreen summary={battleSummary} onContinue={async () => { if (battleSummary.battleId) await authApi.markBattleSummaryViewed(battleSummary.battleId).catch(() => {}); setSession((current) => ({ ...current, character: battleSummary.character })); setBattleSummary(null); }} />;
   if (session.character?.pending_stat_points > 0) return <LevelUpScreen character={session.character} key={session.character.pending_stat_points} onCompleted={(character) => setSession((current) => ({ ...current, character }))} />;
   if (showBattle) return <BattleScreen onBack={() => setShowBattle(false)} onBattleStarted={setBattleAllowance} onCompleted={(summary, updatedAllowance, battleId) => { setBattleAllowance(updatedAllowance); setShowBattle(false); setBattleSummary({ ...summary, battleId }); }} />;
-  if (selectedEquipmentSlot) return <EquipmentSelectionScreen gear={selectedEquipmentSlot} onBack={() => setSelectedEquipmentSlot(null)} />;
-  if (showSellInventory) return <SellInventoryScreen onBack={() => setShowSellInventory(false)} onCharacterUpdated={(character) => setSession((current) => ({ ...current, character }))} />;
+  if (selectedItemDetails) return <ItemDetailsScreen {...selectedItemDetails} onBack={() => setSelectedItemDetails(null)} onCharacterUpdated={(character) => setSession((current) => ({ ...current, character }))} />;
+  if (selectedEquipmentSlot) return <EquipmentSelectionScreen gear={selectedEquipmentSlot} onBack={() => setSelectedEquipmentSlot(null)} onViewItem={(item, options) => setSelectedItemDetails({ action: options?.readOnly ? 'view' : 'equip', item, gold: session.character?.gold ?? 0, gear: selectedEquipmentSlot })} />;
 
   let content;
   if (activeTab === 'account') {
@@ -73,7 +74,7 @@ export function AppRoot() {
   } else if (activeTab === 'home') {
     content = <ArenaHomeScreen initialBattleAllowance={battleAllowance} initialCharacter={session.character} onSelectEquipment={setSelectedEquipmentSlot} onStartFight={() => setShowBattle(true)} />;
   } else if (activeTab === 'shop') {
-    content = <ShopScreen character={session.character} onCharacterUpdated={(character) => setSession((current) => ({ ...current, character }))} onOpenSell={() => setShowSellInventory(true)} />;
+    content = <ShopScreen character={session.character} tradeMode={shopTradeMode} onTradeModeChange={setShopTradeMode} onViewItem={setSelectedItemDetails} />;
   } else {
     content = <MainTabPlaceholderScreen title={activeTab === 'social' ? 'Social' : 'Tournament'} />;
   }
